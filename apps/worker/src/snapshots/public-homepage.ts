@@ -132,24 +132,23 @@ function monitorGroupLabel(value: string | null | undefined): string {
 }
 
 function uptimeFillFromMilli(uptimePctMilli: number | null | undefined): string {
-  if (typeof uptimePctMilli !== 'number') return '#cbd5e1';
-  if (uptimePctMilli >= 99_950) return '#10b981';
-  if (uptimePctMilli >= 99_000) return '#84cc16';
-  if (uptimePctMilli >= 95_000) return '#f59e0b';
-  return '#ef4444';
+  if (typeof uptimePctMilli !== 'number') return '#d8d8d8';
+  if (uptimePctMilli >= 99_000) return '#1f9d74';
+  if (uptimePctMilli >= 95_000) return '#c98500';
+  return '#d23a3a';
 }
 
 function heartbeatFillFromCode(code: string | undefined): string {
   switch (code) {
     case 'u':
-      return '#10b981';
+      return '#1f9d74';
     case 'd':
-      return '#ef4444';
+      return '#d23a3a';
     case 'm':
-      return '#3b82f6';
+      return '#2f7fc4';
     case 'x':
     default:
-      return '#cbd5e1';
+      return '#d8d8d8';
   }
 }
 
@@ -490,7 +489,7 @@ function renderPreload(
       }
     }
 
-    maintenanceSection = `<section class="sec"><h3 class="sh">Scheduled Maintenance</h3>${activeCards.length > 0 ? `<div class="st">${activeCards.join('')}</div>` : ''}${upcomingCards.length > 0 ? `<div class="st">${upcomingCards.join('')}</div>` : ''}</section>`;
+    maintenanceSection = `<section class="sec"><h3 class="sh">Scheduled maintenance</h3>${activeCards.length > 0 ? `<div class="st">${activeCards.join('')}</div>` : ''}${upcomingCards.length > 0 ? `<div class="st">${upcomingCards.join('')}</div>` : ''}</section>`;
   }
 
   let incidentSection = '';
@@ -499,7 +498,7 @@ function renderPreload(
     for (const incident of snapshot.active_incidents) {
       incidentCards.push(renderIncidentCard(incident, formatTimestamp));
     }
-    incidentSection = `<section class="sec"><h3 class="sh">Active Incidents</h3><div class="st">${incidentCards.join('')}</div></section>`;
+    incidentSection = `<section class="sec"><h3 class="sh">Active incidents</h3><div class="st">${incidentCards.join('')}</div></section>`;
   }
 
   const incidentHistory = snapshot.resolved_incident_preview
@@ -513,7 +512,7 @@ function renderPreload(
   const descriptionHtml = siteDescription
     ? `<div class="ud">${escapeHtml(siteDescription)}</div>`
     : '';
-  return `<div class="hp"><header class="uh"><div class="uw uhw"><div class="ut"><div class="un">${escapeHtml(siteTitle)}</div>${descriptionHtml}</div><span class="sb sb-${overall}">${escapeHtml(overall)}</span></div></header><main class="uw um"><section class="bn"><div class="bt">${escapeHtml(bannerTitle)}</div><div class="bu">Updated: ${formatTimestamp(generatedAt)}</div></section>${maintenanceSection}${incidentSection}<section class="sec"><h3 class="sh">Services</h3>${groupedMonitorsParts.join('')}</section><section class="sec ih"><div><h3 class="sh">Incident History</h3>${incidentHistory}</div><div><h3 class="sh">Maintenance History</h3>${maintenanceHistory}</div></section></main></div>`;
+  return `<div class="hp"><header class="uh"><div class="uw uhw"><div class="ut"><div class="un">${escapeHtml(siteTitle)}</div>${descriptionHtml}</div><span class="sb sb-${overall}">${escapeHtml(overall)}</span></div></header><main class="uw um"><section class="bn"><div class="bt">${escapeHtml(bannerTitle)}</div><div class="bu">Updated: ${formatTimestamp(generatedAt)}</div></section>${maintenanceSection}${incidentSection}<section class="sec"><h3 class="sh">Services</h3>${groupedMonitorsParts.join('')}</section><section class="sec ih"><div><h3 class="sh">Incident history</h3>${incidentHistory}</div><div><h3 class="sh">Maintenance history</h3>${maintenanceHistory}</div></section></main></div>`;
 }
 
 function toFullHomepageSnapshot(snapshot: PublicHomepageResponse): PublicHomepageResponse {

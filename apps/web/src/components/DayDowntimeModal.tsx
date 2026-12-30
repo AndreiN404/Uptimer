@@ -2,30 +2,10 @@ import { useMemo, useState } from 'react';
 
 import type { Incident, MaintenanceWindow, Outage } from '../api/types';
 import { useI18n } from '../app/I18nContext';
-import { Button, MODAL_OVERLAY_CLASS, MODAL_PANEL_CLASS } from './ui';
 import { formatDate, formatTime } from '../utils/datetime';
+import { formatDuration } from '../utils/duration';
+import { Dialog, DialogBody, Tag } from './ui';
 import { computeDayDowntimeIntervals, computeIntervalTotalSeconds } from './UptimeBar30d';
-
-function formatDay(ts: number, timeZone?: string, locale?: string): string {
-  return formatDate(ts, timeZone, locale);
-}
-
-function formatClock(ts: number, timeZone?: string, locale?: string): string {
-  return timeZone
-    ? formatTime(ts, { timeZone, hour12: false, ...(locale ? { locale } : {}) })
-    : formatTime(ts, { hour12: false, ...(locale ? { locale } : {}) });
-}
-
-function formatSec(totalSeconds: number): string {
-  const s = Math.max(0, Math.floor(totalSeconds));
-  if (s < 60) return `${s}s`;
-  const m = Math.floor(s / 60);
-  if (m < 60) return `${m}m ${s % 60}s`;
-  const h = Math.floor(m / 60);
-  if (h < 48) return `${h}h ${m % 60}m`;
-  const d = Math.floor(h / 24);
-  return `${d}d ${h % 24}h`;
-}
 
 type DayInterval = { start: number; end: number };
 
@@ -160,26 +140,47 @@ function buildContextIntervals(
 
 // NOTE: Downtime is grouped separately for maintenance and incidents.
 
-function contextTagClasses(kind: ContextInterval['kind']): string {
-  return kind === 'maintenance'
-    ? 'bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-300'
-    : 'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-200';
+function IntervalList({
+  intervals,
+  formatRange,
+}: {
+  intervals: DayInterval[];
+  formatRange: (interval: DayInterval) => string;
+}) {
+  return (
+    <ul className="divide-y border-t">
+      {intervals.map((interval) => (
+        <li key={interval.start} className="flex items-center justify-between gap-4 px-4 py-3">
+          <span className="type-ui text-secondary">{formatRange(interval)}</span>
+          <span className="type-code text-primary">
+            {formatDuration(interval.end - interval.start)}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 export function DayDowntimeModal({
+  monitorName,
   dayStartAt,
   outages,
   maintenanceWindows,
   incidents,
+  isLoading,
+  error,
   onClose,
   timeZone,
 }: {
+  monitorName: string;
   dayStartAt: number;
   outages: Outage[];
   maintenanceWindows: MaintenanceWindow[];
   incidents: Incident[];
+  isLoading: boolean;
+  error: string | null;
   onClose: () => void;
-  timeZone?: string;
+  timeZone: string;
 }) {
   const { locale, t } = useI18n();
   const [nowSec] = useState(() => Math.floor(Date.now() / 1000));
@@ -201,123 +202,65 @@ export function DayDowntimeModal({
     [intervals, contextIntervals],
   );
 
-  // Build a unified time-sorted list: context groups + outside intervals.
-  const sortedEntries = useMemo(() => {
-    const entries: Array<
-      { kind: 'group'; group: ContextGroup } | { kind: 'outside'; interval: DayInterval }
-    > = [];
-    for (const g of allGrouped.groups) entries.push({ kind: 'group', group: g });
-    for (const it of allGrouped.outside) entries.push({ kind: 'outside', interval: it });
-    return entries.sort((a, b) => {
-      const aStart = a.kind === 'group' ? a.group.start : a.interval.start;
-      const bStart = b.kind === 'group' ? b.group.start : b.interval.start;
-      return aStart - bStart;
+  const formatRange = (interval: DayInterval) =>
+    t('common.range', {
+      start: formatTime(interval.start, { timeZone, hour12: false, locale }),
+      end: formatTime(interval.end, { timeZone, hour12: false, locale }),
     });
-  }, [allGrouped]);
+  const isReady = !isLoading && !error;
 
   return (
-    <div className={MODAL_OVERLAY_CLASS} onClick={onClose}>
-      <div
-        className={`${MODAL_PANEL_CLASS} sm:max-w-xl p-5 sm:p-6`}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-start justify-between gap-4 mb-4">
-          <div>
-            <div className="text-xs uppercase tracking-wide text-slate-400 dark:text-slate-500 mb-1">
-              {t('day_downtime.title')}
-            </div>
-            <h2 className="text-lg sm:text-xl font-semibold text-slate-900 dark:text-slate-100">
-              {formatDay(dayStartAt, timeZone, locale)}
-            </h2>
-            <div className="mt-1 text-sm text-slate-600 dark:text-slate-300">
-              {t('common.total')}: {formatSec(totalDowntimeSec)}
-            </div>
-          </div>
-          <Button variant="ghost" size="sm" onClick={onClose}>
-            {t('common.close')}
-          </Button>
-        </div>
-
-        {intervals.length === 0 ? (
-          <div className="text-slate-500 dark:text-slate-400">{t('day_downtime.no_downtime')}</div>
-        ) : (
-          <div className="space-y-3">
-            {sortedEntries.map((entry, idx) => {
-              if (entry.kind === 'outside') {
-                const it = entry.interval;
-                return (
-                  <div
-                    key={`outside-${idx}`}
-                    className="flex items-center justify-between gap-4 p-3 rounded-lg bg-slate-50 dark:bg-slate-700/50"
-                  >
-                    <div className="text-sm text-slate-700 dark:text-slate-200">
-                      {formatClock(it.start, timeZone, locale)} –{' '}
-                      {formatClock(it.end, timeZone, locale)}
-                    </div>
-                    <div className="text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums">
-                      {formatSec(it.end - it.start)}
-                    </div>
-                  </div>
-                );
-              }
-
-              const g = entry.group;
-              const isMaintenance = g.kind === 'maintenance';
-              return (
-                <div
-                  key={`group-${idx}`}
-                  className={
-                    isMaintenance
-                      ? 'p-3 rounded-lg border border-blue-200 dark:border-blue-500/30 bg-blue-50/40 dark:bg-blue-500/10'
-                      : 'p-3 rounded-lg border border-amber-200 dark:border-amber-500/30 bg-amber-50/40 dark:bg-amber-500/10'
-                  }
-                >
-                  <div className="flex items-center justify-between gap-4 mb-2">
-                    <div
-                      className={`text-sm font-medium ${isMaintenance ? 'text-blue-700 dark:text-blue-300' : 'text-amber-800 dark:text-amber-200'}`}
-                    >
-                      {isMaintenance
-                        ? t('day_downtime.kind_maintenance')
-                        : t('day_downtime.kind_incident')}
-                    </div>
-                    <div
-                      className={`text-xs tabular-nums ${isMaintenance ? 'text-blue-700/80 dark:text-blue-300/80' : 'text-amber-800/80 dark:text-amber-200/80'}`}
-                    >
-                      {formatClock(g.start, timeZone, locale)} –{' '}
-                      {formatClock(g.end, timeZone, locale)}
-                    </div>
-                  </div>
-
-                  <div className="flex flex-wrap gap-2 mb-3">
-                    <span
-                      className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${contextTagClasses(g.kind)}`}
-                    >
-                      {g.label}
-                    </span>
-                  </div>
-
-                  <div className="space-y-2">
-                    {g.downtime.map((it, didx) => (
-                      <div
-                        key={`d-${didx}`}
-                        className="flex items-center justify-between gap-4 p-3 rounded-lg bg-white/70 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-700"
-                      >
-                        <div className="text-sm text-slate-700 dark:text-slate-200">
-                          {formatClock(it.start, timeZone, locale)} –{' '}
-                          {formatClock(it.end, timeZone, locale)}
-                        </div>
-                        <div className="text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums">
-                          {formatSec(it.end - it.start)}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+    <Dialog
+      eyebrow={t('day_downtime.monitor_title', { name: monitorName })}
+      title={formatDate(dayStartAt, timeZone, locale, { dateStyle: 'long' })}
+      meta={isReady && `${t('common.total')}: ${formatDuration(totalDowntimeSec)}`}
+      size="sm"
+      dismissOnBackdrop
+      onClose={onClose}
+    >
+      <DialogBody className="space-y-6">
+        {isLoading && (
+          <div className="ui-skeleton h-28" role="status" aria-label={t('common.loading')} />
         )}
-      </div>
-    </div>
+        {error && (
+          <p className="type-ui text-danger" role="alert">
+            {error}
+          </p>
+        )}
+        {isReady && intervals.length === 0 && (
+          <p className="type-ui text-muted">{t('day_downtime.no_downtime')}</p>
+        )}
+        {isReady &&
+          allGrouped.groups.map((group) => (
+            <section
+              key={`${group.kind}-${group.start}-${group.label}`}
+              className="overflow-hidden rounded-control border"
+            >
+              <div className="flex items-center justify-between gap-3 bg-panel p-4">
+                <div className="min-w-0">
+                  <h3 className="type-ui-strong text-primary">{group.label}</h3>
+                  <p className="type-small mt-1 text-muted">{formatRange(group)}</p>
+                </div>
+                <Tag tone={group.kind === 'maintenance' ? 'info' : 'warning'}>
+                  {t(
+                    group.kind === 'maintenance'
+                      ? 'day_downtime.kind_maintenance'
+                      : 'day_downtime.kind_incident',
+                  )}
+                </Tag>
+              </div>
+              <IntervalList intervals={group.downtime} formatRange={formatRange} />
+            </section>
+          ))}
+        {isReady && allGrouped.outside.length > 0 && (
+          <section className="overflow-hidden rounded-control border">
+            <h3 className="type-ui-strong bg-panel p-4 text-primary">
+              {t('day_downtime.no_context')}
+            </h3>
+            <IntervalList intervals={allGrouped.outside} formatRange={formatRange} />
+          </section>
+        )}
+      </DialogBody>
+    </Dialog>
   );
 }

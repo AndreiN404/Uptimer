@@ -1,111 +1,78 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 
-import { useAuth } from '../app/AuthContext';
 import { useI18n } from '../app/I18nContext';
-import { useApplyServerLocaleSetting } from '../app/useApplyServerLocaleSetting';
-import { ADMIN_PATH } from '../app/adminPaths';
+import { useAdminSettings } from '../app/useAdminSettings';
 import {
   fetchAdminAnalyticsOverview,
   fetchAdminMonitorAnalytics,
   fetchAdminMonitorOutages,
   fetchAdminMonitors,
-  fetchAdminSettings,
 } from '../api/client';
-import type { AnalyticsOverviewRange, AnalyticsRange } from '../api/types';
+import type { AnalyticsOverviewRange, AnalyticsRange, Outage } from '../api/types';
+import { AdminLayout, AdminPageHeader } from '../components/AdminLayout';
+import { ChartEmpty, ChartLegend } from '../components/ChartFrame';
 import { DailyLatencyChart } from '../components/DailyLatencyChart';
 import { DailyUptimeChart } from '../components/DailyUptimeChart';
 import { LatencyChart } from '../components/LatencyChart';
-import { Button, Card, ThemeToggle, cn } from '../components/ui';
+import { RecordTable } from '../components/RecordTable';
+import {
+  Button,
+  EmptyState,
+  Field,
+  Notice,
+  Panel,
+  Segmented,
+  SELECT_CLASS,
+  StatTile,
+} from '../components/ui';
 import { formatDateTime } from '../utils/datetime';
-import { formatPct } from '../utils/uptime';
+import { formatDuration } from '../utils/duration';
+import { formatLatency, formatPct } from '../utils/uptime';
 
-const overviewRanges: AnalyticsOverviewRange[] = ['24h', '7d'];
-const monitorRanges: AnalyticsRange[] = ['24h', '7d', '30d', '90d'];
-
-function formatSec(v: number): string {
-  if (!Number.isFinite(v)) return '-';
-  if (v < 60) return `${v}s`;
-
-  const m = Math.floor(v / 60);
-  const s = v % 60;
-  if (m < 60) return `${m}m ${s}s`;
-
-  const h = Math.floor(m / 60);
-  const mm = m % 60;
-  return `${h}h ${mm}m`;
-}
-
-function RangeTabs<T extends string>({
-  values,
-  current,
-  onChange,
-}: {
-  values: readonly T[];
-  current: T;
-  onChange: (v: T) => void;
-}) {
-  return (
-    <div className="inline-flex rounded-lg border border-slate-200 bg-white p-1 dark:border-slate-700 dark:bg-slate-800/70">
-      {values.map((value) => (
-        <button
-          key={value}
-          onClick={() => onChange(value)}
-          className={cn(
-            'rounded-md px-2.5 py-1.5 text-sm font-medium transition-colors sm:px-3',
-            current === value
-              ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900'
-              : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100',
-          )}
-        >
-          {value}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-function StatTile({
-  label,
+const OVERVIEW_RANGES = (['24h', '7d'] as const).map((value) => ({ value, label: value }));
+const MONITOR_RANGES = (['24h', '7d', '30d', '90d'] as const).map((value) => ({
   value,
-  tone = 'default',
+  label: value,
+}));
+
+function formatOptionalDuration(seconds: number | null): string {
+  return seconds === null ? '-' : formatDuration(seconds);
+}
+
+function TileSkeletons({ count }: { count: number }) {
+  return Array.from({ length: count }, (_, idx) => (
+    <div key={idx} className="ui-skeleton h-[102px]" />
+  ));
+}
+
+function ChartPanel({
+  title,
+  legend,
+  children,
 }: {
-  label: string;
-  value: string;
-  tone?: 'default' | 'danger';
+  title: string;
+  legend?: ReactNode;
+  children: ReactNode;
 }) {
   return (
-    <div className="rounded-xl border border-slate-200/80 bg-white/80 p-4 dark:border-slate-700/80 dark:bg-slate-800/50">
-      <div className="text-sm font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">
-        {label}
+    <Panel className="min-w-0 p-4 sm:p-5">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <h3 className="type-card text-primary">{title}</h3>
+        {legend}
       </div>
-      <div
-        className={cn(
-          'mt-2 text-2xl font-semibold tabular-nums',
-          tone === 'danger'
-            ? 'text-red-600 dark:text-red-400'
-            : 'text-slate-900 dark:text-slate-100',
-        )}
-      >
-        {value}
-      </div>
-    </div>
+      {children}
+    </Panel>
   );
 }
 
 export function AdminAnalytics() {
-  const { logout } = useAuth();
   const { locale, t } = useI18n();
+  const { settings, timeZone } = useAdminSettings();
 
   const [overviewRange, setOverviewRange] = useState<AnalyticsOverviewRange>('24h');
   const [monitorRange, setMonitorRange] = useState<AnalyticsRange>('24h');
   const [selectedMonitorId, setSelectedMonitorId] = useState<number | null>(null);
-
-  const settingsQuery = useQuery({
-    queryKey: ['admin-settings'],
-    queryFn: fetchAdminSettings,
-  });
 
   const overviewQuery = useQuery({
     queryKey: ['admin-analytics-overview', overviewRange],
@@ -121,15 +88,6 @@ export function AdminAnalytics() {
     () => monitorsQuery.data?.monitors ?? [],
     [monitorsQuery.data?.monitors],
   );
-
-  const settings = settingsQuery.data?.settings;
-  useApplyServerLocaleSetting(settings?.site_locale);
-  const siteTitle = settings?.site_title?.trim() || 'Uptimer';
-  const timeZone = settings?.site_timezone || 'UTC';
-
-  useEffect(() => {
-    document.title = `${siteTitle} · ${t('admin_analytics.analytics_title')}`;
-  }, [siteTitle, t]);
 
   useEffect(() => {
     if (!settings) return;
@@ -179,340 +137,228 @@ export function AdminAnalytics() {
 
   const outages = outagesQuery.data?.pages.flatMap((page) => page.outages) ?? [];
 
+  const outageEnd = (outage: Outage) =>
+    outage.ended_at ? (
+      formatDateTime(outage.ended_at, timeZone, locale)
+    ) : (
+      <span className="text-danger">{t('admin_analytics.ongoing')}</span>
+    );
+  const overview = overviewQuery.data;
+  const analytics = monitorAnalyticsQuery.data;
+
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-900">
-      <header className="bg-white dark:bg-slate-800 shadow-sm dark:shadow-none dark:border-b dark:border-slate-700">
-        <div className="mx-auto max-w-[92rem] px-4 py-3 sm:px-6 sm:py-4 lg:px-8 flex justify-between items-center">
-          <h1 className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-slate-100">
-            {settings?.site_title
-              ? `${settings.site_title} · ${t('admin_analytics.analytics_title')}`
-              : t('admin_analytics.analytics_title')}
-          </h1>
+    <AdminLayout page="analytics" documentTitle={t('admin_analytics.analytics_title')}>
+      <div className="space-y-10 lg:space-y-12">
+        <AdminPageHeader
+          title={t('admin_analytics.analytics_title')}
+          lede={t('admin_dashboard.lede.analytics')}
+        />
 
-          <div className="flex items-center gap-1">
-            <ThemeToggle />
-            <Link
-              to={ADMIN_PATH}
-              className="flex items-center justify-center h-10 text-base text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors px-3 rounded-lg"
-            >
-              <svg
-                className="w-5 h-5 sm:hidden"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"
-                />
-              </svg>
-              <span className="hidden sm:inline">{t('common.dashboard')}</span>
-            </Link>
-            <Link
-              to="/"
-              className="flex items-center justify-center h-10 text-base text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors px-3 rounded-lg"
-            >
-              <svg
-                className="w-5 h-5 sm:hidden"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"
-                />
-              </svg>
-              <span className="hidden sm:inline">{t('common.status')}</span>
-            </Link>
-            <button
-              onClick={logout}
-              className="flex items-center justify-center h-10 text-base text-red-500 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors px-3 rounded-lg"
-            >
-              <svg
-                className="w-5 h-5 sm:hidden"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"
-                />
-              </svg>
-              <span className="hidden sm:inline">{t('common.logout')}</span>
-            </button>
-          </div>
-        </div>
-      </header>
-
-      <main className="mx-auto max-w-[92rem] space-y-6 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
-        <Card className="p-5 sm:p-6">
-          <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <section aria-labelledby="analytics-overview" className="space-y-4">
+          <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
-              <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100 sm:text-xl">
+              <h2 id="analytics-overview" className="type-h2 text-primary">
                 {t('admin_analytics.overview_title')}
               </h2>
-              <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-                {t('admin_analytics.overview_desc')}
-              </p>
+              <p className="type-small text-muted">{t('admin_analytics.overview_desc')}</p>
             </div>
-            <RangeTabs
-              values={overviewRanges}
-              current={overviewRange}
+            <Segmented
+              label={t('admin_analytics.range')}
+              value={overviewRange}
+              options={OVERVIEW_RANGES}
               onChange={setOverviewRange}
             />
           </div>
-
-          {overviewQuery.isLoading ? (
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              {Array.from({ length: 4 }).map((_, idx) => (
-                <div
-                  key={idx}
-                  className="ui-skeleton h-24 rounded-xl border border-slate-200/70 dark:border-slate-700/70"
-                />
-              ))}
-            </div>
-          ) : overviewQuery.isError || !overviewQuery.data ? (
-            <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-400/30 dark:bg-red-500/10 dark:text-red-300">
-              {t('admin_analytics.failed_overview')}
-            </div>
+          {overviewQuery.isError ? (
+            <Notice tone="danger" title={t('admin_analytics.failed_overview')} />
           ) : (
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              <StatTile
-                label={t('admin_analytics.uptime')}
-                value={formatPct(overviewQuery.data.totals.uptime_pct)}
-              />
-              <StatTile
-                label={t('admin_analytics.alerts')}
-                value={String(overviewQuery.data.alerts.count)}
-              />
-              <StatTile
-                label={t('admin_analytics.longest_outage')}
-                value={
-                  overviewQuery.data.outages.longest_sec === null
-                    ? '-'
-                    : formatSec(overviewQuery.data.outages.longest_sec)
-                }
-                tone="danger"
-              />
-              <StatTile
-                label={t('admin_analytics.mttr')}
-                value={
-                  overviewQuery.data.outages.mttr_sec === null
-                    ? '-'
-                    : formatSec(overviewQuery.data.outages.mttr_sec)
-                }
-              />
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
+              {overview ? (
+                <>
+                  <StatTile
+                    label={t('admin_analytics.uptime')}
+                    value={formatPct(overview.totals.uptime_pct)}
+                  />
+                  <StatTile label={t('admin_analytics.alerts')} value={overview.alerts.count} />
+                  <StatTile
+                    label={t('admin_analytics.longest_outage')}
+                    value={formatOptionalDuration(overview.outages.longest_sec)}
+                  />
+                  <StatTile
+                    label={t('admin_analytics.mttr')}
+                    value={formatOptionalDuration(overview.outages.mttr_sec)}
+                  />
+                </>
+              ) : (
+                <TileSkeletons count={4} />
+              )}
             </div>
           )}
-        </Card>
+        </section>
 
-        <Card className="p-5 sm:p-6">
-          <div className="mb-5 flex flex-col gap-4">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100 sm:text-xl">
-                  {t('admin_analytics.monitor_title')}
-                </h2>
-                <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-                  {t('admin_analytics.monitor_desc')}
-                </p>
-              </div>
-              <RangeTabs values={monitorRanges} current={monitorRange} onChange={setMonitorRange} />
+        <section aria-labelledby="analytics-monitor" className="space-y-4">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <h2 id="analytics-monitor" className="type-h2 text-primary">
+                {t('admin_analytics.monitor_title')}
+              </h2>
+              <p className="type-small text-muted">{t('admin_analytics.monitor_desc')}</p>
             </div>
-
-            <label className="ui-label mb-0 text-sm font-medium text-slate-700 dark:text-slate-300">
-              {t('admin_analytics.monitor_label')}
-              <select
-                value={selectedMonitorId ?? ''}
-                onChange={(e) => setSelectedMonitorId(Number(e.target.value))}
-                className="ui-select mt-2 max-w-sm"
-                disabled={monitorsQuery.isLoading || monitors.length === 0}
-              >
-                {monitors.length === 0 ? (
-                  <option value="">{t('admin_analytics.no_monitors_available')}</option>
-                ) : (
-                  monitors.map((monitor) => (
-                    <option key={monitor.id} value={monitor.id}>
-                      {monitor.name} (#{monitor.id})
-                    </option>
-                  ))
+            <div className="flex w-full flex-wrap items-end gap-3 sm:w-auto">
+              <Field label={t('admin_analytics.monitor_label')} className="w-full sm:w-[220px]">
+                {(control) => (
+                  <select
+                    {...control}
+                    value={selectedMonitorId ?? ''}
+                    onChange={(e) => setSelectedMonitorId(Number(e.target.value))}
+                    className={SELECT_CLASS}
+                    disabled={monitors.length === 0}
+                  >
+                    {monitors.length === 0 && (
+                      <option value="">{t('admin_analytics.no_monitors_available')}</option>
+                    )}
+                    {monitors.map((monitor) => (
+                      <option key={monitor.id} value={monitor.id}>
+                        {monitor.name}
+                      </option>
+                    ))}
+                  </select>
                 )}
-              </select>
-            </label>
+              </Field>
+              <Segmented
+                label={t('admin_analytics.range')}
+                value={monitorRange}
+                options={MONITOR_RANGES}
+                onChange={setMonitorRange}
+              />
+            </div>
           </div>
 
-          {!selectedMonitor ? (
-            <div className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-6 text-sm text-slate-600 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-300">
-              {t('admin_analytics.create_monitor_first')}
-            </div>
-          ) : monitorAnalyticsQuery.isLoading ? (
-            <div className="space-y-4">
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
-                {Array.from({ length: 5 }).map((_, idx) => (
-                  <div
-                    key={idx}
-                    className="ui-skeleton h-24 rounded-xl border border-slate-200/70 dark:border-slate-700/70"
-                  />
-                ))}
-              </div>
-              <div className="grid gap-4 md:grid-cols-2">
-                <div className="ui-skeleton h-64 rounded-xl border border-slate-200/70 dark:border-slate-700/70" />
-                <div className="ui-skeleton h-64 rounded-xl border border-slate-200/70 dark:border-slate-700/70" />
-              </div>
-            </div>
-          ) : monitorAnalyticsQuery.isError || !monitorAnalyticsQuery.data ? (
-            <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-400/30 dark:bg-red-500/10 dark:text-red-300">
-              {t('admin_analytics.failed_monitor')}
-            </div>
+          {monitorsQuery.isSuccess && !selectedMonitor ? (
+            <EmptyState>{t('admin_analytics.create_monitor_first')}</EmptyState>
+          ) : monitorsQuery.isError || monitorAnalyticsQuery.isError ? (
+            <Notice tone="danger" title={t('admin_analytics.failed_monitor')} />
           ) : (
             <>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
-                <StatTile
-                  label={t('admin_analytics.uptime')}
-                  value={formatPct(monitorAnalyticsQuery.data.uptime_pct)}
-                />
-                <StatTile
-                  label={t('admin_analytics.unknown')}
-                  value={formatPct(monitorAnalyticsQuery.data.unknown_pct)}
-                />
-                <StatTile
-                  label={t('admin_analytics.downtime')}
-                  value={formatSec(monitorAnalyticsQuery.data.downtime_sec)}
-                  tone="danger"
-                />
-                <StatTile
-                  label={t('admin_analytics.p95')}
-                  value={
-                    monitorAnalyticsQuery.data.p95_latency_ms === null
-                      ? '-'
-                      : `${monitorAnalyticsQuery.data.p95_latency_ms}ms`
-                  }
-                />
-                <StatTile
-                  label={t('admin_analytics.p50')}
-                  value={
-                    monitorAnalyticsQuery.data.p50_latency_ms === null
-                      ? '-'
-                      : `${monitorAnalyticsQuery.data.p50_latency_ms}ms`
-                  }
-                />
-              </div>
-
-              <div className="mt-5 grid gap-4 md:grid-cols-2">
-                <div className="rounded-xl border border-slate-200/80 bg-white/80 p-4 dark:border-slate-700/80 dark:bg-slate-800/60">
-                  <div className="mb-2 text-sm font-medium text-slate-900 dark:text-slate-100">
-                    {t('admin_analytics.daily_uptime')}
-                  </div>
-                  {monitorRange === '24h' ? (
-                    <div className="flex h-[220px] items-center justify-center text-sm text-slate-500 dark:text-slate-400">
-                      {t('admin_analytics.daily_rollup_hint')}
-                    </div>
-                  ) : (
-                    <DailyUptimeChart points={monitorAnalyticsQuery.data.daily} />
-                  )}
-                </div>
-
-                <div className="rounded-xl border border-slate-200/80 bg-white/80 p-4 dark:border-slate-700/80 dark:bg-slate-800/60">
-                  <div className="mb-2 text-sm font-medium text-slate-900 dark:text-slate-100">
-                    {t('admin_analytics.latency')}
-                  </div>
-                  {monitorRange === '24h' ? (
-                    <LatencyChart points={monitorAnalyticsQuery.data.points} />
-                  ) : (
-                    <DailyLatencyChart points={monitorAnalyticsQuery.data.daily} />
-                  )}
-                </div>
-              </div>
-
-              <div className="mt-5 rounded-xl border border-slate-200/80 bg-white/80 p-4 dark:border-slate-700/80 dark:bg-slate-800/60">
-                <div className="mb-3 flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="text-sm font-medium text-slate-900 dark:text-slate-100">
-                    {t('admin_analytics.outages')}
-                  </div>
-                  <div className="text-xs text-slate-500 dark:text-slate-400">
-                    {selectedMonitor.name} (#{selectedMonitor.id})
-                  </div>
-                </div>
-
-                {outagesQuery.isLoading ? (
-                  <div className="text-sm text-slate-500 dark:text-slate-400">
-                    {t('admin_analytics.loading_outages')}
-                  </div>
-                ) : outages.length === 0 ? (
-                  <div className="text-sm text-slate-500 dark:text-slate-400">
-                    {t('admin_analytics.no_outages')}
-                  </div>
-                ) : (
+              <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 lg:gap-4 xl:grid-cols-5">
+                {analytics ? (
                   <>
-                    <div className="overflow-x-auto">
-                      <table className="w-full min-w-[540px] text-sm">
-                        <thead className="text-xs text-slate-500 dark:text-slate-400">
-                          <tr>
-                            <th className="py-2 pr-4 text-left">
-                              {t('admin_analytics.outage_start')}
-                            </th>
-                            <th className="py-2 pr-4 text-left">
-                              {t('admin_analytics.outage_end')}
-                            </th>
-                            <th className="py-2 pr-4 text-left">
-                              {t('admin_analytics.initial_error')}
-                            </th>
-                            <th className="py-2 pr-4 text-left">
-                              {t('admin_analytics.last_error')}
-                            </th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
-                          {outages.map((outage) => (
-                            <tr key={outage.id}>
-                              <td className="py-2 pr-4 whitespace-nowrap text-slate-900 dark:text-slate-100">
-                                {formatDateTime(outage.started_at, timeZone, locale)}
-                              </td>
-                              <td className="py-2 pr-4 whitespace-nowrap text-slate-900 dark:text-slate-100">
-                                {outage.ended_at
-                                  ? formatDateTime(outage.ended_at, timeZone, locale)
-                                  : t('admin_analytics.ongoing')}
-                              </td>
-                              <td className="py-2 pr-4 text-slate-600 dark:text-slate-400">
-                                {outage.initial_error ?? '-'}
-                              </td>
-                              <td className="py-2 pr-4 text-slate-600 dark:text-slate-400">
-                                {outage.last_error ?? '-'}
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-
-                    {outagesQuery.hasNextPage && (
-                      <div className="mt-4">
-                        <Button
-                          variant="secondary"
-                          onClick={() => outagesQuery.fetchNextPage()}
-                          disabled={outagesQuery.isFetchingNextPage}
-                        >
-                          {outagesQuery.isFetchingNextPage
-                            ? t('common.loading_ellipsis')
-                            : t('common.load_more')}
-                        </Button>
-                      </div>
-                    )}
+                    <StatTile
+                      label={t('admin_analytics.uptime')}
+                      value={formatPct(analytics.uptime_pct)}
+                    />
+                    <StatTile
+                      label={t('admin_analytics.unknown')}
+                      value={formatPct(analytics.unknown_pct)}
+                    />
+                    <StatTile
+                      label={t('admin_analytics.downtime')}
+                      value={formatDuration(analytics.downtime_sec)}
+                    />
+                    <StatTile
+                      label={t('admin_analytics.p95')}
+                      value={formatLatency(analytics.p95_latency_ms)}
+                    />
+                    <StatTile
+                      label={t('admin_analytics.p50')}
+                      value={formatLatency(analytics.p50_latency_ms)}
+                    />
                   </>
+                ) : (
+                  <TileSkeletons count={5} />
                 )}
               </div>
+              {analytics ? (
+                <div className="grid gap-3 lg:gap-4 xl:grid-cols-2">
+                  <ChartPanel title={t('admin_analytics.daily_uptime')}>
+                    {monitorRange === '24h' ? (
+                      <ChartEmpty height={220}>{t('admin_analytics.daily_rollup_hint')}</ChartEmpty>
+                    ) : (
+                      <DailyUptimeChart points={analytics.daily} timeZone={timeZone} />
+                    )}
+                  </ChartPanel>
+                  <ChartPanel
+                    title={t('admin_analytics.latency')}
+                    legend={monitorRange !== '24h' && <ChartLegend primary="P95" secondary="P50" />}
+                  >
+                    {monitorRange === '24h' ? (
+                      <LatencyChart points={analytics.points} timeZone={timeZone} />
+                    ) : (
+                      <DailyLatencyChart points={analytics.daily} timeZone={timeZone} />
+                    )}
+                  </ChartPanel>
+                </div>
+              ) : (
+                <div className="ui-skeleton h-72" />
+              )}
             </>
           )}
-        </Card>
-      </main>
-    </div>
+        </section>
+
+        {selectedMonitor && (
+          <section aria-labelledby="analytics-outages" className="space-y-4">
+            <h2 id="analytics-outages" className="type-h3 text-primary">
+              {t('admin_analytics.outages')}
+            </h2>
+            {outagesQuery.isLoading ? (
+              <div
+                className="ui-skeleton h-40"
+                role="status"
+                aria-label={t('admin_analytics.loading_outages')}
+              />
+            ) : outagesQuery.isError ? (
+              <Notice tone="danger" title={t('admin_analytics.failed_monitor')} />
+            ) : outages.length === 0 ? (
+              <EmptyState>{t('admin_analytics.no_outages')}</EmptyState>
+            ) : (
+              <RecordTable
+                label={t('admin_analytics.outages')}
+                rows={outages}
+                columns={[
+                  {
+                    header: t('admin_analytics.outage_start'),
+                    cell: (outage) => formatDateTime(outage.started_at, timeZone, locale),
+                    className: 'whitespace-nowrap !text-primary',
+                  },
+                  {
+                    header: t('admin_analytics.outage_end'),
+                    cell: outageEnd,
+                    className: 'whitespace-nowrap',
+                  },
+                  {
+                    header: t('admin_analytics.initial_error'),
+                    cell: (outage) => outage.initial_error ?? '-',
+                  },
+                  {
+                    header: t('admin_analytics.last_error'),
+                    cell: (outage) => outage.last_error ?? '-',
+                  },
+                ]}
+                card={(outage) => ({
+                  title: formatDateTime(outage.started_at, timeZone, locale),
+                  lines: [
+                    <>
+                      {t('admin_analytics.outage_end')}: {outageEnd(outage)}
+                    </>,
+                    outage.last_error ?? outage.initial_error ?? '-',
+                  ],
+                })}
+              />
+            )}
+            {outagesQuery.hasNextPage && (
+              <Button
+                variant="secondary"
+                onClick={() => void outagesQuery.fetchNextPage()}
+                disabled={outagesQuery.isFetchingNextPage}
+              >
+                {outagesQuery.isFetchingNextPage
+                  ? t('common.loading_ellipsis')
+                  : t('common.load_more')}
+              </Button>
+            )}
+          </section>
+        )}
+      </div>
+    </AdminLayout>
   );
 }

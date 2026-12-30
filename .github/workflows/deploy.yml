@@ -26,6 +26,12 @@ jobs:
       # - Set repo secret `VITE_ADMIN_PATH` to customize the admin URL path (e.g. /37dh3hi2)
       # - If unset/empty, the web app falls back to /admin
       VITE_ADMIN_PATH: ${{ secrets.VITE_ADMIN_PATH || vars.VITE_ADMIN_PATH || vars.UPTIMER_ADMIN_PATH }}
+      # - Links in the status page header and footer. An unset link is not shown.
+      VITE_LINK_HELP: ${{ vars.VITE_LINK_HELP }}
+      VITE_LINK_APP: ${{ vars.VITE_LINK_APP }}
+      VITE_LINK_WEBSITE: ${{ vars.VITE_LINK_WEBSITE }}
+      VITE_LINK_PRIVACY: ${{ vars.VITE_LINK_PRIVACY }}
+      VITE_LINK_CONTACT: ${{ vars.VITE_LINK_CONTACT }}
     steps:
       - uses: actions/checkout@v4
 

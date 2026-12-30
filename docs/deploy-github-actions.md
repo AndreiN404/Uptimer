@@ -58,6 +58,7 @@ Override default naming and routing:
 | `UPTIMER_API_BASE`                       | Auto-derived or `/api/v1` | API address (e.g. `https://my-worker.example.com/api/v1` or `/api/v1`) |
 | `UPTIMER_API_ORIGIN`                     | Auto-derived              | API origin (e.g. `https://my-worker.example.com`); `/api/v1` appended automatically |
 | `VITE_ADMIN_PATH` / `UPTIMER_ADMIN_PATH` | —                         | Custom admin dashboard path  |
+| `VITE_LINK_HELP`, `VITE_LINK_APP`, `VITE_LINK_WEBSITE`, `VITE_LINK_PRIVACY`, `VITE_LINK_CONTACT` | — | Links in the status page header and footer (full `https://` or `mailto:` address). An unset link is not shown. |
 
 > If no naming variables are set, the workflow uses the repository name slug as the default prefix. This keeps names stable across forks.
 >

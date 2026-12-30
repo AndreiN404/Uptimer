@@ -30,6 +30,7 @@ Uptimer 所有可配置参数，按部署时、运行时、本地开发分类。
 | `UPTIMER_API_ORIGIN`    | 自动推导             | API 源地址（如 `https://my-worker.example.com`）；自动拼接 `/api/v1` |
 | `VITE_ADMIN_PATH`       | —                    | 管理后台路径（可被 Secret 覆盖）            |
 | `UPTIMER_ADMIN_PATH`    | —                    | 兼容变量名（`VITE_ADMIN_PATH` 的 fallback） |
+| `VITE_LINK_HELP`, `VITE_LINK_APP`, `VITE_LINK_WEBSITE`, `VITE_LINK_PRIVACY`, `VITE_LINK_CONTACT` | — | 状态页页眉与页脚链接（完整的 `https://` 或 `mailto:` 地址）。未设置的链接不显示。 |
 
 > **API 地址**：通常无需配置——工作流会自动从 Worker URL 推导。仅当 API 使用自定义域名时，设置 `UPTIMER_API_BASE` 或 `UPTIMER_API_ORIGIN` 其中一个即可，两者只是格式不同。
 
@@ -58,6 +59,7 @@ Uptimer 所有可配置参数，按部署时、运行时、本地开发分类。
 | ----------------- | --------- | ----------------------- |
 | `VITE_ADMIN_PATH` | `/admin`  | 管理后台路由前缀        |
 | `VITE_API_BASE`   | `/api/v1` | 前端访问 API 的基础 URL |
+| `VITE_LINK_HELP`, `VITE_LINK_APP`, `VITE_LINK_WEBSITE`, `VITE_LINK_PRIVACY`, `VITE_LINK_CONTACT` | — | 状态页页眉与页脚链接（完整的 `https://` 或 `mailto:` 地址）。未设置的链接不显示。 |
 
 > `VITE_API_BASE` 由部署工作流自动注入，来源依次为 `UPTIMER_API_BASE`、`UPTIMER_API_ORIGIN`、Worker URL，均不可用时回退为 `/api/v1`。
 

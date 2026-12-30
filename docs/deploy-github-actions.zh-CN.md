@@ -58,6 +58,7 @@
 | `UPTIMER_API_BASE`                       | 自动推导或 `/api/v1` | API 地址（如 `https://my-worker.example.com/api/v1` 或 `/api/v1`） |
 | `UPTIMER_API_ORIGIN`                     | 自动推导             | API 源地址（如 `https://my-worker.example.com`）；自动拼接 `/api/v1` |
 | `VITE_ADMIN_PATH` / `UPTIMER_ADMIN_PATH` | —                    | 自定义管理后台路径        |
+| `VITE_LINK_HELP`, `VITE_LINK_APP`, `VITE_LINK_WEBSITE`, `VITE_LINK_PRIVACY`, `VITE_LINK_CONTACT` | — | 状态页页眉与页脚链接（完整的 `https://` 或 `mailto:` 地址）。未设置的链接不显示。 |
 
 > 若不配置命名变量，工作流会使用仓库名 slug 作为默认前缀。这在 fork 场景下能保持命名稳定。
 >

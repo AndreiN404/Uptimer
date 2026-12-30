@@ -1,23 +1,39 @@
-import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts';
+import {
+  CartesianGrid,
+  Line,
+  LineChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
 
 import type { MonitorAnalyticsDayPoint } from '../api/types';
 import { useI18n } from '../app/I18nContext';
-import { useTheme } from '../app/ThemeContext';
+import { formatDate } from '../utils/datetime';
 import { suggestLatencyAxisCeiling } from '../utils/latencyScale';
+import { formatLatency } from '../utils/uptime';
+import {
+  CHART_ACTIVE_DOT,
+  CHART_CURSOR,
+  CHART_GRID,
+  CHART_LINE,
+  CHART_LINE_SECONDARY,
+  CHART_MARGIN,
+  CHART_X_AXIS,
+  CHART_Y_AXIS,
+  ChartEmpty,
+  ChartReadout,
+} from './ChartFrame';
 
 interface DailyLatencyChartProps {
   points: MonitorAnalyticsDayPoint[];
+  timeZone: string;
   height?: number;
 }
 
-function formatDay(ts: number): string {
-  return new Date(ts * 1000).toLocaleDateString([], { month: '2-digit', day: '2-digit' });
-}
-
-export function DailyLatencyChart({ points, height = 220 }: DailyLatencyChartProps) {
-  const { t } = useI18n();
-  const { resolvedTheme } = useTheme();
-  const isDark = resolvedTheme === 'dark';
+export function DailyLatencyChart({ points, timeZone, height = 220 }: DailyLatencyChartProps) {
+  const { locale, t } = useI18n();
 
   const rawData = points
     .filter(
@@ -51,67 +67,56 @@ export function DailyLatencyChart({ points, height = 220 }: DailyLatencyChartPro
       : { domain: [0, axisCeiling] as [number, number], allowDataOverflow: true };
 
   if (rawData.length === 0) {
-    return (
-      <div className="flex items-center justify-center h-[220px] text-slate-500 dark:text-slate-400">
-        {t('common.no_latency_data')}
-      </div>
-    );
+    return <ChartEmpty height={height}>{t('common.no_latency_data')}</ChartEmpty>;
   }
-
-  const axisColor = isDark ? '#64748b' : '#9ca3af';
-  const p95Color = isDark ? '#38bdf8' : '#0ea5e9';
-  const p50Color = isDark ? '#64748b' : '#94a3b8';
 
   return (
     <ResponsiveContainer width="100%" height={height}>
-      <LineChart data={data} margin={{ top: 5, right: 20, bottom: 5, left: 0 }}>
+      <LineChart data={data} margin={CHART_MARGIN}>
+        <CartesianGrid {...CHART_GRID} />
         <XAxis
+          {...CHART_X_AXIS}
           dataKey="day"
-          tickFormatter={formatDay}
-          tick={{ fontSize: 12, fill: axisColor }}
-          stroke={axisColor}
+          tickFormatter={(v: number) =>
+            formatDate(v, timeZone, locale, { month: 'short', day: 'numeric' })
+          }
         />
-        <YAxis
-          tick={{ fontSize: 12, fill: axisColor }}
-          stroke={axisColor}
-          {...yAxisDomainProps}
-          tickFormatter={(v) => `${v}ms`}
-        />
+        <YAxis {...CHART_Y_AXIS} {...yAxisDomainProps} tickFormatter={(v) => `${v}ms`} />
         <Tooltip
-          labelFormatter={(v) => new Date(Number(v) * 1000).toLocaleDateString()}
-          formatter={(_value: number, name, item: unknown) => {
-            const payload = (
-              item as { payload?: { p50_latency_ms?: number; p95_latency_ms?: number } }
-            ).payload;
-            const rawLatency =
-              name === 'p50_latency_plot' ? payload?.p50_latency_ms : payload?.p95_latency_ms;
-            return [
-              typeof rawLatency === 'number' ? `${rawLatency}ms` : '-',
-              name === 'p50_latency_plot' ? 'P50' : 'P95',
-            ];
-          }}
-          contentStyle={{
-            backgroundColor: isDark ? '#1e293b' : '#ffffff',
-            borderColor: isDark ? '#334155' : '#e2e8f0',
-            borderRadius: '0.5rem',
-            color: isDark ? '#f1f5f9' : '#0f172a',
+          cursor={CHART_CURSOR}
+          content={({ active, payload }) => {
+            const point = payload?.[0]?.payload as (typeof data)[number] | undefined;
+            if (!active || !point) return null;
+            return (
+              <ChartReadout
+                rows={[
+                  { name: 'P95', value: formatLatency(point.p95_latency_ms) },
+                  { name: 'P50', value: formatLatency(point.p50_latency_ms) },
+                ]}
+                label={formatDate(point.day, timeZone, locale)}
+              />
+            );
           }}
         />
         <Line
-          type="monotone"
+          type="linear"
+          dataKey="p50_latency_plot"
+          stroke={CHART_LINE_SECONDARY}
+          strokeWidth={1.5}
+          dot={false}
+          activeDot={false}
+          connectNulls
+          isAnimationActive={false}
+        />
+        <Line
+          type="linear"
           dataKey="p95_latency_plot"
-          stroke={p95Color}
+          stroke={CHART_LINE}
           strokeWidth={2}
           dot={false}
+          activeDot={CHART_ACTIVE_DOT}
           connectNulls
-        />
-        <Line
-          type="monotone"
-          dataKey="p50_latency_plot"
-          stroke={p50Color}
-          strokeWidth={1}
-          dot={false}
-          connectNulls
+          isAnimationActive={false}
         />
       </LineChart>
     </ResponsiveContainer>
