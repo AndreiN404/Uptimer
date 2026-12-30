@@ -30,6 +30,7 @@ Source: `.github/workflows/deploy.yml`
 | `UPTIMER_API_ORIGIN`    | Auto-derived              | API origin (e.g. `https://my-worker.example.com`); `/api/v1` appended automatically |
 | `VITE_ADMIN_PATH`       | —                         | Admin dashboard path (overridden by Secret if set) |
 | `UPTIMER_ADMIN_PATH`    | —                         | Fallback variable for `VITE_ADMIN_PATH`            |
+| `VITE_LINK_HELP`, `VITE_LINK_APP`, `VITE_LINK_WEBSITE`, `VITE_LINK_PRIVACY`, `VITE_LINK_CONTACT` | — | Links in the status page header and footer (full `https://` or `mailto:` address). An unset link is not shown. |
 
 > **API address**: Usually no configuration needed — the workflow detects the Worker URL automatically. Set `UPTIMER_API_BASE` or `UPTIMER_API_ORIGIN` only if the API is on a custom domain. Both accept the same information in different formats; setting one is enough.
 
@@ -58,6 +59,7 @@ Source: `apps/web/.env.example`
 | ----------------- | --------- | ---------------------------------- |
 | `VITE_ADMIN_PATH` | `/admin`  | Admin dashboard route prefix       |
 | `VITE_API_BASE`   | `/api/v1` | API base URL for frontend requests |
+| `VITE_LINK_HELP`, `VITE_LINK_APP`, `VITE_LINK_WEBSITE`, `VITE_LINK_PRIVACY`, `VITE_LINK_CONTACT` | — | Links in the status page header and footer (full `https://` or `mailto:` address). An unset link is not shown. |
 
 > `VITE_API_BASE` is injected by the deploy workflow from `UPTIMER_API_BASE`, `UPTIMER_API_ORIGIN`, or the Worker URL. Falls back to `/api/v1` if none are available.
 

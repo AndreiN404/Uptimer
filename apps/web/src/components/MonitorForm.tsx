@@ -8,20 +8,26 @@ import type {
   PatchMonitorInput,
 } from '../api/types';
 import { useI18n } from '../app/I18nContext';
+import { Icon } from './icons';
+import { FormActions } from './formFields';
 import {
-  Button,
-  FIELD_HELP_CLASS,
-  FIELD_LABEL_CLASS,
+  CheckboxField,
+  cn,
+  DialogBody,
+  Field,
   INPUT_CLASS,
+  Notice,
   SELECT_CLASS,
   TEXTAREA_CLASS,
 } from './ui';
 
-type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'HEAD';
+const HTTP_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD'] as const;
+
+type HttpMethod = (typeof HTTP_METHODS)[number];
 
 type CommonProps = {
   onCancel: () => void;
-  isLoading?: boolean;
+  isLoading: boolean;
   error?: string | undefined;
   groupOptions?: string[];
 };
@@ -36,10 +42,6 @@ type EditProps = CommonProps & {
   onSubmit: (data: PatchMonitorInput) => void;
 };
 
-const inputClass = INPUT_CLASS;
-const selectClass = SELECT_CLASS;
-const textareaClass = TEXTAREA_CLASS;
-const labelClass = FIELD_LABEL_CLASS;
 type TranslateFn = ReturnType<typeof useI18n>['t'];
 
 function normalizeHttpResponseMatchMode(
@@ -57,17 +59,7 @@ function safeJsonStringify(value: unknown): string {
 }
 
 function toHttpMethod(value: string): HttpMethod {
-  switch (value) {
-    case 'GET':
-    case 'POST':
-    case 'PUT':
-    case 'PATCH':
-    case 'DELETE':
-    case 'HEAD':
-      return value;
-    default:
-      return 'GET';
-  }
+  return HTTP_METHODS.find((method) => method === value) ?? 'GET';
 }
 
 function hasAdvancedHttpConfig(monitor: AdminMonitor | undefined): boolean {
@@ -258,7 +250,9 @@ export function MonitorForm(props: CreateProps | EditProps) {
     monitor?.type === 'http' ? (monitor.response_keyword ?? '') : '',
   );
   const [responseKeywordMode, setResponseKeywordMode] = useState<HttpResponseMatchMode>(() =>
-    monitor?.type === 'http' ? normalizeHttpResponseMatchMode(monitor.response_keyword_mode) : 'contains',
+    monitor?.type === 'http'
+      ? normalizeHttpResponseMatchMode(monitor.response_keyword_mode)
+      : 'contains',
   );
   const [responseForbiddenKeyword, setResponseForbiddenKeyword] = useState(() =>
     monitor?.type === 'http' ? (monitor.response_forbidden_keyword ?? '') : '',
@@ -318,7 +312,11 @@ export function MonitorForm(props: CreateProps | EditProps) {
         ...base,
         group_name: normalizedGroupName.length > 0 ? normalizedGroupName : null,
       };
-      if (groupSortOrderTouched && groupSortOrderParse.ok && groupSortOrderParse.value !== undefined) {
+      if (
+        groupSortOrderTouched &&
+        groupSortOrderParse.ok &&
+        groupSortOrderParse.value !== undefined
+      ) {
         data.group_sort_order = groupSortOrderParse.value;
       }
 
@@ -397,318 +395,314 @@ export function MonitorForm(props: CreateProps | EditProps) {
   };
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-5">
-      {props.error && (
-        <div className="rounded-lg border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-900/20 px-3 py-2 text-sm text-red-700 dark:text-red-400">
-          {props.error}
-        </div>
-      )}
-      <div>
-        <div className="mb-1 flex items-center justify-between gap-2">
-          <label className={labelClass}>{t('monitor_form.name')}</label>
-          <span className="text-[11px] text-slate-400 dark:text-slate-500">
-            {monitor
-              ? t('monitor_form.id_inline_edit', { id: `#${monitor.id}` })
-              : t('monitor_form.id_inline_create')}
-          </span>
-        </div>
-        <input
-          type="text"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          className={inputClass}
-          required
-        />
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div>
-          <label className={labelClass}>{t('monitor_form.group_optional')}</label>
-          <input
-            type="text"
-            value={groupName}
-            onChange={(e) => setGroupName(e.target.value)}
-            className={inputClass}
-            placeholder={t('monitor_form.group_placeholder')}
-            list="monitor-group-options"
-          />
-          {groupOptions.length > 0 && (
-            <datalist id="monitor-group-options">
-              {groupOptions.map((group) => (
-                <option key={group} value={group} />
-              ))}
-            </datalist>
-          )}
-        </div>
-        <div>
-          <label className={labelClass}>{t('monitor_form.group_order')}</label>
-          <input
-            type="number"
-            value={groupSortOrderInput}
-            onChange={(e) => {
-              setGroupSortOrderInput(e.target.value);
-              setGroupSortOrderTouched(true);
-            }}
-            min={-100000}
-            max={100000}
-            className={inputClass}
-          />
-          <div className={FIELD_HELP_CLASS}>{t('monitor_form.group_order_help')}</div>
-        </div>
-        <div>
-          <label className={labelClass}>{t('monitor_form.sort_order')}</label>
-          <input
-            type="number"
-            value={sortOrder}
-            onChange={(e) => {
-              const n = Number.parseInt(e.target.value, 10);
-              setSortOrder(Number.isFinite(n) ? n : 0);
-            }}
-            min={-100000}
-            max={100000}
-            className={inputClass}
-          />
-          <div className={FIELD_HELP_CLASS}>{t('monitor_form.sort_order_help')}</div>
-        </div>
-      </div>
-
-      <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-700 dark:bg-slate-800/40">
-        <label className="flex items-start gap-3 text-sm text-slate-700 dark:text-slate-300">
-          <input
-            type="checkbox"
-            checked={showOnStatusPage}
-            onChange={(e) => setShowOnStatusPage(e.target.checked)}
-            className="mt-1"
-          />
-          <span>
-            <span className="font-medium text-slate-900 dark:text-slate-100">
-              {t('monitor_form.show_on_status_page')}
-            </span>
-            <span className={`mt-1 block ${FIELD_HELP_CLASS}`}>
-              {t('monitor_form.show_on_status_page_help')}
-            </span>
-          </span>
-        </label>
-      </div>
-
-      <div>
-        <label className={labelClass}>{t('monitor_form.type')}</label>
-        <select
-          value={type}
-          onChange={(e) => setType(e.target.value as MonitorType)}
-          className={selectClass}
-          disabled={!!monitor}
-        >
-          <option value="http">{t('monitor_form.type_http')}</option>
-          <option value="tcp">{t('monitor_form.type_tcp')}</option>
-        </select>
-      </div>
-
-      <div>
-        <label className={labelClass}>
-          {type === 'http' ? t('monitor_form.target_url') : t('monitor_form.target_host_port')}
-        </label>
-        <input
-          type="text"
-          value={target}
-          onChange={(e) => setTarget(e.target.value)}
-          placeholder={
-            type === 'http'
-              ? t('monitor_form.target_url_placeholder')
-              : t('monitor_form.target_host_port_placeholder')
-          }
-          className={inputClass}
-          required
-        />
-      </div>
-
-      {type === 'http' && (
-        <div>
-          <label className={labelClass}>{t('monitor_form.method')}</label>
-          <select
-            value={httpMethod}
-            onChange={(e) => setHttpMethod(toHttpMethod(e.target.value))}
-            className={selectClass}
-          >
-            <option value="GET">GET</option>
-            <option value="POST">POST</option>
-            <option value="PUT">PUT</option>
-            <option value="PATCH">PATCH</option>
-            <option value="DELETE">DELETE</option>
-            <option value="HEAD">HEAD</option>
-          </select>
-        </div>
-      )}
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <div>
-          <label className={labelClass}>{t('monitor_form.interval_sec')}</label>
-          <input
-            type="number"
-            value={intervalSec}
-            onChange={(e) => setIntervalSec(Number(e.target.value))}
-            min={60}
-            className={inputClass}
-          />
-        </div>
-        <div>
-          <label className={labelClass}>{t('monitor_form.timeout_ms')}</label>
-          <input
-            type="number"
-            value={timeoutMs}
-            onChange={(e) => setTimeoutMs(Number(e.target.value))}
-            min={1000}
-            className={inputClass}
-          />
-        </div>
-      </div>
-
-      {type === 'http' && (
-        <div className="border-t border-slate-200 dark:border-slate-700 pt-4">
-          <label className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
-            <input
-              type="checkbox"
-              checked={showAdvancedHttp}
-              onChange={(e) => setShowAdvancedHttp(e.target.checked)}
-            />
-            <span>{t('monitor_form.advanced_http_options')}</span>
-          </label>
-
-          {showAdvancedHttp && (
-            <div className="mt-4 space-y-4">
-              <div>
-                <label className={labelClass}>{t('monitor_form.headers_optional')}</label>
-                <textarea
-                  value={httpHeadersJson}
-                  onChange={(e) => setHttpHeadersJson(e.target.value)}
-                  className={`${textareaClass} font-mono`}
-                  rows={4}
-                  placeholder={t('monitor_form.headers_placeholder')}
-                />
-                {!headersParse.ok && (
-                  <div className="mt-1 text-xs text-red-600 dark:text-red-400">
-                    {headersParse.error}
-                  </div>
-                )}
-                <div className={FIELD_HELP_CLASS}>{t('monitor_form.headers_help')}</div>
-              </div>
-
-              <div>
-                <label className={labelClass}>{t('monitor_form.expected_status_optional')}</label>
+    <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+      <DialogBody className="space-y-5">
+        {props.error && <Notice tone="danger" title={props.error} />}
+        <div className="grid gap-5 sm:grid-cols-2 sm:gap-4">
+          <Field label={t('monitor_form.name')}>
+            {(control) => (
+              <input
+                {...control}
+                type="text"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                className={INPUT_CLASS}
+                autoFocus={!monitor}
+                required
+              />
+            )}
+          </Field>
+          <Field label={t('monitor_form.group_optional')}>
+            {(control) => (
+              <>
                 <input
+                  {...control}
                   type="text"
-                  value={expectedStatusInput}
-                  onChange={(e) => setExpectedStatusInput(e.target.value)}
-                  className={inputClass}
-                  placeholder={t('monitor_form.expected_status_placeholder')}
+                  value={groupName}
+                  onChange={(e) => setGroupName(e.target.value)}
+                  className={INPUT_CLASS}
+                  placeholder={t('monitor_form.group_placeholder')}
+                  list="monitor-group-options"
                 />
-                {!expectedStatusParse.ok && (
-                  <div className="mt-1 text-xs text-red-600 dark:text-red-400">
-                    {expectedStatusParse.error}
-                  </div>
-                )}
-                <div className={FIELD_HELP_CLASS}>{t('monitor_form.expected_status_help')}</div>
-              </div>
-
-              <div>
-                <label className={labelClass}>{t('monitor_form.body_optional')}</label>
-                <textarea
-                  value={httpBody}
-                  onChange={(e) => setHttpBody(e.target.value)}
-                  className={`${textareaClass} font-mono`}
-                  rows={4}
-                  placeholder={
-                    httpMethod === 'GET' || httpMethod === 'HEAD'
-                      ? t('monitor_form.body_placeholder_get_head')
-                      : t('monitor_form.body_placeholder_default')
-                  }
-                />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div className="sm:col-span-2">
-                  <label className={labelClass}>
-                    {t('monitor_form.response_must_contain_optional')}
-                  </label>
-                  <input
-                    type="text"
-                    value={responseKeyword}
-                    onChange={(e) => setResponseKeyword(e.target.value)}
-                    className={inputClass}
-                    placeholder={t('monitor_form.response_must_contain_placeholder')}
-                  />
-                  {!responseKeywordRegexParse.ok && (
-                    <div className="mt-1 text-xs text-red-600 dark:text-red-400">
-                      {responseKeywordRegexParse.error}
-                    </div>
-                  )}
-                  {responseKeywordMode === 'regex' && (
-                    <div className={FIELD_HELP_CLASS}>{t('monitor_form.response_regex_help')}</div>
-                  )}
-                </div>
-                <div>
-                  <label className={labelClass}>{t('monitor_form.match_mode')}</label>
-                  <select
-                    value={responseKeywordMode}
-                    onChange={(e) => setResponseKeywordMode(e.target.value as HttpResponseMatchMode)}
-                    className={selectClass}
-                  >
-                    <option value="contains">{t('monitor_form.match_mode_contains')}</option>
-                    <option value="regex">{t('monitor_form.match_mode_regex')}</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div className="sm:col-span-2">
-                  <label className={labelClass}>
-                    {t('monitor_form.response_must_not_contain_optional')}
-                  </label>
-                  <input
-                    type="text"
-                    value={responseForbiddenKeyword}
-                    onChange={(e) => setResponseForbiddenKeyword(e.target.value)}
-                    className={inputClass}
-                    placeholder={t('monitor_form.response_must_not_contain_placeholder')}
-                  />
-                  {!responseForbiddenKeywordRegexParse.ok && (
-                    <div className="mt-1 text-xs text-red-600 dark:text-red-400">
-                      {responseForbiddenKeywordRegexParse.error}
-                    </div>
-                  )}
-                  {responseForbiddenKeywordMode === 'regex' && (
-                    <div className={FIELD_HELP_CLASS}>{t('monitor_form.response_regex_help')}</div>
-                  )}
-                </div>
-                <div>
-                  <label className={labelClass}>{t('monitor_form.match_mode')}</label>
-                  <select
-                    value={responseForbiddenKeywordMode}
-                    onChange={(e) =>
-                      setResponseForbiddenKeywordMode(e.target.value as HttpResponseMatchMode)
-                    }
-                    className={selectClass}
-                  >
-                    <option value="contains">{t('monitor_form.match_mode_contains')}</option>
-                    <option value="regex">{t('monitor_form.match_mode_regex')}</option>
-                  </select>
-                </div>
-              </div>
-
-              {monitor && <div className={FIELD_HELP_CLASS}>{t('monitor_form.clear_help')}</div>}
-            </div>
+                <datalist id="monitor-group-options">
+                  {groupOptions.map((group) => (
+                    <option key={group} value={group} />
+                  ))}
+                </datalist>
+              </>
+            )}
+          </Field>
+        </div>
+        <div className="grid gap-5 sm:grid-cols-2 sm:gap-4">
+          <Field label={t('monitor_form.type')}>
+            {(control) => (
+              <select
+                {...control}
+                value={type}
+                onChange={(e) => setType(e.target.value as MonitorType)}
+                className={SELECT_CLASS}
+                disabled={!!monitor}
+              >
+                <option value="http">{t('monitor_form.type_http')}</option>
+                <option value="tcp">{t('monitor_form.type_tcp')}</option>
+              </select>
+            )}
+          </Field>
+          {type === 'http' && (
+            <Field label={t('monitor_form.method')}>
+              {(control) => (
+                <select
+                  {...control}
+                  value={httpMethod}
+                  onChange={(e) => setHttpMethod(toHttpMethod(e.target.value))}
+                  className={SELECT_CLASS}
+                >
+                  {HTTP_METHODS.map((method) => (
+                    <option key={method} value={method}>
+                      {method}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </Field>
           )}
         </div>
-      )}
-
-      <div className="flex gap-3 pt-2">
-        <Button type="button" variant="secondary" onClick={props.onCancel} className="flex-1">
-          {t('common.cancel')}
-        </Button>
-        <Button type="submit" disabled={props.isLoading || !canSubmit} className="flex-1">
-          {props.isLoading ? t('common.saving') : monitor ? t('common.update') : t('common.create')}
-        </Button>
-      </div>
+        <Field
+          label={
+            type === 'http' ? t('monitor_form.target_url') : t('monitor_form.target_host_port')
+          }
+        >
+          {(control) => (
+            <input
+              {...control}
+              type="text"
+              value={target}
+              onChange={(e) => setTarget(e.target.value)}
+              placeholder={
+                type === 'http'
+                  ? t('monitor_form.target_url_placeholder')
+                  : t('monitor_form.target_host_port_placeholder')
+              }
+              className={INPUT_CLASS}
+              required
+            />
+          )}
+        </Field>
+        <div className="grid gap-5 sm:grid-cols-2 sm:gap-4">
+          <Field label={t('monitor_form.interval_sec')}>
+            {(control) => (
+              <input
+                {...control}
+                type="number"
+                value={intervalSec}
+                onChange={(e) => setIntervalSec(Number(e.target.value))}
+                min={60}
+                className={INPUT_CLASS}
+              />
+            )}
+          </Field>
+          <Field label={t('monitor_form.timeout_ms')}>
+            {(control) => (
+              <input
+                {...control}
+                type="number"
+                value={timeoutMs}
+                onChange={(e) => setTimeoutMs(Number(e.target.value))}
+                min={1000}
+                className={INPUT_CLASS}
+              />
+            )}
+          </Field>
+        </div>
+        <div className="grid gap-5 sm:grid-cols-2 sm:gap-4">
+          <Field label={t('monitor_form.group_order')} help={t('monitor_form.group_order_help')}>
+            {(control) => (
+              <input
+                {...control}
+                type="number"
+                value={groupSortOrderInput}
+                onChange={(e) => {
+                  setGroupSortOrderInput(e.target.value);
+                  setGroupSortOrderTouched(true);
+                }}
+                min={-100000}
+                max={100000}
+                className={INPUT_CLASS}
+              />
+            )}
+          </Field>
+          <Field label={t('monitor_form.sort_order')} help={t('monitor_form.sort_order_help')}>
+            {(control) => (
+              <input
+                {...control}
+                type="number"
+                value={sortOrder}
+                onChange={(e) => {
+                  const n = Number.parseInt(e.target.value, 10);
+                  setSortOrder(Number.isFinite(n) ? n : 0);
+                }}
+                min={-100000}
+                max={100000}
+                className={INPUT_CLASS}
+              />
+            )}
+          </Field>
+        </div>
+        <CheckboxField
+          label={t('monitor_form.show_on_status_page')}
+          help={t('monitor_form.show_on_status_page_help')}
+          checked={showOnStatusPage}
+          onChange={setShowOnStatusPage}
+        />
+        {type === 'http' && (
+          <div className="rounded-control border">
+            <button
+              type="button"
+              aria-expanded={showAdvancedHttp}
+              onClick={() => setShowAdvancedHttp((value) => !value)}
+              className="type-ui-strong flex w-full items-center gap-3 px-4 py-3 text-left text-primary"
+            >
+              <Icon
+                name="chevron-right"
+                className={cn('text-muted transition-transform', showAdvancedHttp && 'rotate-90')}
+              />
+              {t('monitor_form.advanced_http_options')}
+            </button>
+            {showAdvancedHttp && (
+              <div className="space-y-5 border-t p-4">
+                <Field
+                  label={t('monitor_form.headers_optional')}
+                  error={!headersParse.ok && headersParse.error}
+                  help={t('monitor_form.headers_help')}
+                >
+                  {(control) => (
+                    <textarea
+                      {...control}
+                      value={httpHeadersJson}
+                      onChange={(e) => setHttpHeadersJson(e.target.value)}
+                      className={cn(TEXTAREA_CLASS, 'font-mono')}
+                      rows={4}
+                      placeholder={t('monitor_form.headers_placeholder')}
+                    />
+                  )}
+                </Field>
+                <Field
+                  label={t('monitor_form.expected_status_optional')}
+                  error={!expectedStatusParse.ok && expectedStatusParse.error}
+                  help={t('monitor_form.expected_status_help')}
+                >
+                  {(control) => (
+                    <input
+                      {...control}
+                      type="text"
+                      value={expectedStatusInput}
+                      onChange={(e) => setExpectedStatusInput(e.target.value)}
+                      className={INPUT_CLASS}
+                      placeholder={t('monitor_form.expected_status_placeholder')}
+                    />
+                  )}
+                </Field>
+                <Field label={t('monitor_form.body_optional')}>
+                  {(control) => (
+                    <textarea
+                      {...control}
+                      value={httpBody}
+                      onChange={(e) => setHttpBody(e.target.value)}
+                      className={cn(TEXTAREA_CLASS, 'font-mono')}
+                      rows={4}
+                      placeholder={
+                        httpMethod === 'GET' || httpMethod === 'HEAD'
+                          ? t('monitor_form.body_placeholder_get_head')
+                          : t('monitor_form.body_placeholder_default')
+                      }
+                    />
+                  )}
+                </Field>
+                <div className="grid gap-5 sm:grid-cols-[minmax(0,1fr)_180px] sm:gap-4">
+                  <Field
+                    label={t('monitor_form.response_must_contain_optional')}
+                    error={!responseKeywordRegexParse.ok && responseKeywordRegexParse.error}
+                    help={responseKeywordMode === 'regex' && t('monitor_form.response_regex_help')}
+                  >
+                    {(control) => (
+                      <input
+                        {...control}
+                        type="text"
+                        value={responseKeyword}
+                        onChange={(e) => setResponseKeyword(e.target.value)}
+                        className={INPUT_CLASS}
+                        placeholder={t('monitor_form.response_must_contain_placeholder')}
+                      />
+                    )}
+                  </Field>
+                  <Field label={t('monitor_form.match_mode')}>
+                    {(control) => (
+                      <select
+                        {...control}
+                        value={responseKeywordMode}
+                        onChange={(e) =>
+                          setResponseKeywordMode(e.target.value as HttpResponseMatchMode)
+                        }
+                        className={SELECT_CLASS}
+                      >
+                        <option value="contains">{t('monitor_form.match_mode_contains')}</option>
+                        <option value="regex">{t('monitor_form.match_mode_regex')}</option>
+                      </select>
+                    )}
+                  </Field>
+                </div>
+                <div className="grid gap-5 sm:grid-cols-[minmax(0,1fr)_180px] sm:gap-4">
+                  <Field
+                    label={t('monitor_form.response_must_not_contain_optional')}
+                    error={
+                      !responseForbiddenKeywordRegexParse.ok &&
+                      responseForbiddenKeywordRegexParse.error
+                    }
+                    help={
+                      responseForbiddenKeywordMode === 'regex' &&
+                      t('monitor_form.response_regex_help')
+                    }
+                  >
+                    {(control) => (
+                      <input
+                        {...control}
+                        type="text"
+                        value={responseForbiddenKeyword}
+                        onChange={(e) => setResponseForbiddenKeyword(e.target.value)}
+                        className={INPUT_CLASS}
+                        placeholder={t('monitor_form.response_must_not_contain_placeholder')}
+                      />
+                    )}
+                  </Field>
+                  <Field label={t('monitor_form.match_mode')}>
+                    {(control) => (
+                      <select
+                        {...control}
+                        value={responseForbiddenKeywordMode}
+                        onChange={(e) =>
+                          setResponseForbiddenKeywordMode(e.target.value as HttpResponseMatchMode)
+                        }
+                        className={SELECT_CLASS}
+                      >
+                        <option value="contains">{t('monitor_form.match_mode_contains')}</option>
+                        <option value="regex">{t('monitor_form.match_mode_regex')}</option>
+                      </select>
+                    )}
+                  </Field>
+                </div>
+                {monitor && <p className="type-small text-muted">{t('monitor_form.clear_help')}</p>}
+              </div>
+            )}
+          </div>
+        )}
+      </DialogBody>
+      <FormActions
+        submitLabel={
+          props.isLoading ? t('common.saving') : monitor ? t('common.save') : t('common.create')
+        }
+        disabled={props.isLoading || !canSubmit}
+        onCancel={props.onCancel}
+      />
     </form>
   );
 }

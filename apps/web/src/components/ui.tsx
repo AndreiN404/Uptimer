@@ -1,79 +1,47 @@
-import type { ButtonHTMLAttributes, KeyboardEvent, ReactNode } from 'react';
+import {
+  forwardRef,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ButtonHTMLAttributes,
+  type KeyboardEvent,
+  type ReactNode,
+} from 'react';
+import { createPortal } from 'react-dom';
 
+import type { CheckStatus, MonitorStatus } from '../api/types';
 import { useI18n } from '../app/I18nContext';
 import { useTheme } from '../app/ThemeContext';
+import { statusLabel } from '../i18n/labels';
+import { Icon, type IconName } from './icons';
 
 export function cn(...parts: Array<string | false | null | undefined>): string {
   return parts.filter(Boolean).join(' ');
 }
 
-export const PANEL_BASE_CLASS =
-  'ui-panel rounded-xl border border-slate-200/80 dark:border-slate-700/80';
+export const INPUT_CLASS = 'ui-input';
+export const SELECT_CLASS = 'ui-select';
+export const TEXTAREA_CLASS = 'ui-textarea';
+export const CHECKBOX_CLASS = 'ui-checkbox';
 
-export const PANEL_INTERACTIVE_CLASS =
-  'ui-panel-hover hover:border-slate-300/80 dark:hover:border-slate-600';
+export type Tone = 'neutral' | 'info' | 'success' | 'warning' | 'danger';
 
-export const TABLE_ACTION_BUTTON_CLASS =
-  'inline-flex items-center justify-center rounded-md px-2.5 py-1.5 text-sm font-medium transition-colors focus-visible:outline-none';
-
-export const MODAL_OVERLAY_CLASS = 'ui-modal-overlay animate-fade-in';
-
-export const MODAL_PANEL_CLASS = 'ui-modal-panel animate-slide-up';
-
-export const INPUT_CLASS = cn(
-  'ui-input',
-  'text-base',
-  'bg-white/90 dark:bg-slate-700/80',
-  'border-slate-200 dark:border-slate-600',
-  'placeholder:text-slate-400 dark:placeholder:text-slate-500',
-);
-
-export const SELECT_CLASS = cn(
-  'ui-select',
-  'text-base',
-  'bg-white/90 dark:bg-slate-700/80',
-  'border-slate-200 dark:border-slate-600',
-);
-
-export const TEXTAREA_CLASS = cn(
-  'ui-textarea',
-  'text-base',
-  'bg-white/90 dark:bg-slate-700/80',
-  'border-slate-200 dark:border-slate-600',
-  'placeholder:text-slate-400 dark:placeholder:text-slate-500',
-);
-
-export const FIELD_LABEL_CLASS = 'ui-label text-sm font-medium text-slate-700 dark:text-slate-300';
-
-export const FIELD_HELP_CLASS = 'ui-help text-xs text-slate-500 dark:text-slate-400';
-
-interface BadgeProps {
-  variant: 'up' | 'down' | 'maintenance' | 'paused' | 'unknown' | 'info';
-  children: ReactNode;
-  size?: 'sm' | 'md';
-}
-
-const badgeStyles = {
-  up: 'bg-emerald-50 text-emerald-700 ring-emerald-600/20 dark:bg-emerald-500/10 dark:text-emerald-300 dark:ring-emerald-400/30',
-  down: 'bg-red-50 text-red-700 ring-red-600/20 dark:bg-red-500/10 dark:text-red-300 dark:ring-red-400/30',
-  maintenance:
-    'bg-blue-50 text-blue-700 ring-blue-600/20 dark:bg-blue-500/10 dark:text-blue-300 dark:ring-blue-400/30',
-  paused:
-    'bg-amber-50 text-amber-700 ring-amber-600/20 dark:bg-amber-500/10 dark:text-amber-300 dark:ring-amber-400/30',
-  unknown:
-    'bg-slate-100 text-slate-600 ring-slate-500/20 dark:bg-slate-500/10 dark:text-slate-300 dark:ring-slate-400/30',
-  info: 'bg-slate-100 text-slate-700 ring-slate-500/15 dark:bg-slate-500/10 dark:text-slate-300 dark:ring-slate-400/25',
+const tagTones: Record<Tone, string> = {
+  neutral: 'border-control text-muted',
+  info: 'border-info bg-info text-info',
+  success: 'border-success bg-success text-success',
+  warning: 'border-warning bg-warning text-warning',
+  danger: 'border-danger bg-danger text-danger',
 };
 
-export function Badge({ variant, children, size = 'sm' }: BadgeProps) {
-  const sizeClass = size === 'sm' ? 'px-2.5 py-0.5 text-xs' : 'px-3 py-1 text-sm';
+export function Tag({ tone = 'neutral', children }: { tone?: Tone; children: ReactNode }) {
   return (
     <span
       className={cn(
-        'inline-flex items-center rounded-full font-medium ring-1 ring-inset',
-        'tracking-wide',
-        badgeStyles[variant],
-        sizeClass,
+        'type-caption inline-flex h-6 shrink-0 items-center whitespace-nowrap rounded-full border px-2',
+        tagTones[tone],
       )}
     >
       {children}
@@ -81,163 +49,138 @@ export function Badge({ variant, children, size = 'sm' }: BadgeProps) {
   );
 }
 
-interface StatusDotProps {
-  status: 'up' | 'down' | 'maintenance' | 'paused' | 'unknown';
-  pulse?: boolean;
-  size?: 'sm' | 'md';
-}
-
-const dotColors = {
-  up: 'bg-emerald-500 dark:bg-emerald-400',
-  down: 'bg-red-500 dark:bg-red-400',
-  maintenance: 'bg-blue-500 dark:bg-blue-400',
-  paused: 'bg-amber-500 dark:bg-amber-400',
-  unknown: 'bg-slate-400 dark:bg-slate-500',
+const statusStyles: Record<MonitorStatus, { dot: string; text: string }> = {
+  up: { dot: 'bg-status-up', text: 'text-muted' },
+  down: { dot: 'bg-status-down', text: 'text-danger' },
+  maintenance: { dot: 'bg-status-maintenance', text: 'text-info' },
+  paused: { dot: 'bg-status-degraded', text: 'text-warning' },
+  unknown: { dot: 'bg-status-none', text: 'text-muted' },
 };
 
-export function StatusDot({ status, pulse = false, size = 'md' }: StatusDotProps) {
-  const dotSize = size === 'sm' ? 'h-2 w-2' : 'h-2.5 w-2.5';
-
+export function StatusLabel({ status }: { status: MonitorStatus | CheckStatus }) {
+  const { t } = useI18n();
+  const style = statusStyles[status];
   return (
-    <span className={cn('relative inline-flex', dotSize)}>
-      {pulse && (
-        <span
-          className={cn(
-            'absolute inline-flex h-full w-full animate-ping rounded-full opacity-75',
-            dotColors[status],
-          )}
-        />
-      )}
-      <span
-        className={cn(
-          'relative inline-flex h-full w-full rounded-full shadow-[0_0_0_2px_rgba(255,255,255,0.6)] dark:shadow-none',
-          dotColors[status],
-        )}
-      />
+    <span className={cn('type-small inline-flex items-center gap-2 whitespace-nowrap', style.text)}>
+      <span className={cn('h-2 w-2 shrink-0 rounded-full', style.dot)} aria-hidden="true" />
+      {statusLabel(status, t)}
     </span>
   );
 }
 
-interface CardProps {
-  children: ReactNode;
-  className?: string;
-  hover?: boolean;
-  onClick?: () => void;
+export function Panel({ children, className }: { children: ReactNode; className?: string }) {
+  return <div className={cn('rounded-control border', className)}>{children}</div>;
 }
 
-export function Card({ children, className = '', hover = false, onClick }: CardProps) {
-  const clickProps = onClick
-    ? {
-        onClick,
-        onKeyDown: (e: KeyboardEvent<HTMLDivElement>) => {
-          if (e.target !== e.currentTarget) return;
-          if (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') {
-            e.preventDefault();
-            onClick();
-          }
-        },
-        role: 'button',
-        tabIndex: 0,
-      }
-    : {};
+export function EmptyState({ children }: { children: ReactNode }) {
+  return (
+    <Panel className="px-6 py-10 text-center">
+      <p className="type-ui text-muted">{children}</p>
+    </Panel>
+  );
+}
 
+const noticeTones: Record<Tone, { box: string; icon: string; name: IconName }> = {
+  neutral: { box: 'bg-panel', icon: 'text-muted', name: 'circle-help' },
+  info: { box: 'border-info bg-info', icon: 'text-info', name: 'circle-help' },
+  success: { box: 'border-success bg-success', icon: 'text-success', name: 'circle-check' },
+  warning: { box: 'border-warning bg-warning', icon: 'text-warning', name: 'triangle-alert' },
+  danger: { box: 'border-danger bg-danger', icon: 'text-danger', name: 'triangle-alert' },
+};
+
+export function Notice({
+  tone = 'neutral',
+  title,
+  children,
+}: {
+  tone?: Tone;
+  title: ReactNode;
+  children?: ReactNode;
+}) {
+  const style = noticeTones[tone];
   return (
     <div
-      className={cn(
-        PANEL_BASE_CLASS,
-        hover && PANEL_INTERACTIVE_CLASS,
-        hover && onClick && 'cursor-pointer',
-        'transition-base',
-        className,
-      )}
-      {...clickProps}
+      role={tone === 'danger' ? 'alert' : 'status'}
+      className={cn('flex gap-3 rounded-control border p-4', style.box)}
     >
-      {children}
+      <Icon name={style.name} size={20} className={cn('shrink-0', style.icon)} />
+      <div className="min-w-0 break-words">
+        <p className="type-ui-strong text-primary">{title}</p>
+        {children && <div className="type-ui-relaxed mt-1 text-secondary">{children}</div>}
+      </div>
     </div>
   );
 }
 
-export interface ButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'type'> {
-  children: ReactNode;
-  variant?: 'primary' | 'secondary' | 'ghost' | 'danger';
-  size?: 'sm' | 'md' | 'lg';
-  type?: 'button' | 'submit' | 'reset';
+export function StatTile({ label, value }: { label: string; value: ReactNode }) {
+  return (
+    <Panel className="p-4 sm:p-5">
+      <div className="type-small text-muted">{label}</div>
+      <div className="type-h2 mt-2 text-primary">{value}</div>
+    </Panel>
+  );
 }
 
 const buttonVariants = {
-  primary:
-    'bg-slate-900 text-white hover:bg-slate-800 active:bg-slate-900 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-white shadow-sm',
-  secondary:
-    'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 dark:bg-slate-800 dark:text-slate-200 dark:border-slate-600 dark:hover:bg-slate-700 shadow-sm',
-  ghost:
-    'text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-slate-400 dark:hover:text-slate-100 dark:hover:bg-slate-800',
-  danger:
-    'bg-red-600 text-white hover:bg-red-700 active:bg-red-700 dark:bg-red-500 dark:hover:bg-red-600 shadow-sm',
+  primary: 'border-transparent bg-brand text-on-brand hover:bg-brand-hover',
+  secondary: 'border-control bg-page text-primary hover:bg-hover',
+  ghost: 'border-transparent text-primary hover:bg-hover',
+  danger: 'border-danger bg-danger text-danger hover:border-danger-strong',
 };
 
-const buttonSizes = {
-  sm: 'h-9 px-3.5 text-sm',
-  md: 'h-10 px-4 text-base',
-  lg: 'h-11 px-5 text-base',
-};
+type ButtonVariant = keyof typeof buttonVariants;
+
+export function buttonClass(variant: ButtonVariant = 'primary', className?: string): string {
+  return cn(
+    'type-ui-strong inline-flex min-h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-control border px-3.5 py-[7px]',
+    'transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50',
+    buttonVariants[variant],
+    className,
+  );
+}
+
+export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+  variant?: ButtonVariant;
+}
 
 export function Button({
-  children,
   variant = 'primary',
-  size = 'md',
-  disabled = false,
   type = 'button',
   className = '',
   ...rest
 }: ButtonProps) {
+  return <button type={type} className={buttonClass(variant, className)} {...rest} />;
+}
+
+interface IconButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children'> {
+  icon: IconName;
+  label: string;
+  variant?: 'outlined' | 'ghost';
+}
+
+export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(function IconButton(
+  { icon, label, variant = 'outlined', className = '', ...rest },
+  ref,
+) {
   return (
     <button
-      type={type}
-      disabled={disabled}
+      ref={ref}
+      type="button"
+      aria-label={label}
+      title={label}
       className={cn(
-        'inline-flex items-center justify-center gap-2 rounded-lg font-medium',
-        'transition-colors duration-150 focus-visible:outline-none',
-        'disabled:opacity-50 disabled:cursor-not-allowed',
-        buttonVariants[variant],
-        buttonSizes[size],
+        'inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-control border',
+        'text-secondary transition-colors duration-150 hover:bg-hover hover:text-primary',
+        'disabled:cursor-not-allowed disabled:opacity-40',
+        variant === 'outlined' ? 'border-subtle bg-subtle' : 'border-transparent',
         className,
       )}
       {...rest}
     >
-      {children}
+      <Icon name={icon} />
     </button>
   );
-}
-
-const SunIcon = () => (
-  <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-    <path
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"
-    />
-  </svg>
-);
-
-const MoonIcon = () => (
-  <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-    <path
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"
-    />
-  </svg>
-);
-
-const SystemIcon = () => (
-  <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-    <path
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"
-    />
-  </svg>
-);
+});
 
 export function ThemeToggle() {
   const { theme, setTheme } = useTheme();
@@ -249,24 +192,350 @@ export function ThemeToggle() {
     else setTheme('system');
   };
 
-  const themeLabel = t(`theme.${theme}`);
-  const title = t('theme.title', { value: themeLabel });
+  const icon: IconName = theme === 'light' ? 'sun' : theme === 'dark' ? 'moon' : 'monitor';
+  return (
+    <IconButton
+      icon={icon}
+      label={t('theme.title', { value: t(`theme.${theme}`) })}
+      onClick={cycleTheme}
+    />
+  );
+}
+
+interface FieldControlProps {
+  id: string;
+  'aria-describedby': string | undefined;
+  'aria-invalid': true | undefined;
+}
+
+export function Field({
+  label,
+  help,
+  error,
+  className,
+  children,
+}: {
+  label: ReactNode;
+  help?: ReactNode;
+  error?: ReactNode;
+  className?: string;
+  children: (control: FieldControlProps) => ReactNode;
+}) {
+  const id = useId();
+  const noteId = `${id}-note`;
+  const note = error || help;
 
   return (
-    <button
-      onClick={cycleTheme}
-      className={cn(
-        'flex h-10 w-10 items-center justify-center rounded-lg',
-        'text-slate-500 hover:bg-slate-100 hover:text-slate-900',
-        'dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100',
-        'transition-colors',
+    <div className={cn('min-w-0', className)}>
+      <label htmlFor={id} className="type-ui-strong mb-2 block text-primary">
+        {label}
+      </label>
+      {children({
+        id,
+        'aria-describedby': note ? noteId : undefined,
+        'aria-invalid': error ? true : undefined,
+      })}
+      {note && (
+        <p
+          id={noteId}
+          className={cn('type-small mt-2', error ? 'text-danger' : 'text-muted')}
+          role={error ? 'alert' : undefined}
+        >
+          {note}
+        </p>
       )}
-      title={title}
-      aria-label={title}
+    </div>
+  );
+}
+
+export function CheckboxField({
+  label,
+  help,
+  checked,
+  onChange,
+}: {
+  label: ReactNode;
+  help?: ReactNode;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  const id = useId();
+  return (
+    <div className="flex gap-3">
+      <input
+        id={id}
+        type="checkbox"
+        checked={checked}
+        onChange={(e) => onChange(e.target.checked)}
+        aria-describedby={help ? `${id}-help` : undefined}
+        className={cn(CHECKBOX_CLASS, 'mt-0.5')}
+      />
+      <div>
+        <label htmlFor={id} className="type-ui-strong text-primary">
+          {label}
+        </label>
+        {help && (
+          <p id={`${id}-help`} className="type-small mt-1 text-muted">
+            {help}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function Segmented<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: T;
+  options: ReadonlyArray<{ value: T; label: string }>;
+  onChange: (value: T) => void;
+}) {
+  return (
+    <div
+      role="group"
+      aria-label={label}
+      className="inline-flex shrink-0 gap-1 rounded-control border bg-panel p-1"
     >
-      {theme === 'light' && <SunIcon />}
-      {theme === 'dark' && <MoonIcon />}
-      {theme === 'system' && <SystemIcon />}
-    </button>
+      {options.map((option) => (
+        <button
+          key={option.value}
+          type="button"
+          aria-pressed={option.value === value}
+          onClick={() => onChange(option.value)}
+          className={cn(
+            'type-ui rounded px-3 py-1 transition-colors',
+            option.value === value
+              ? 'bg-pressed font-medium text-primary'
+              : 'text-muted hover:text-primary',
+          )}
+        >
+          {option.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+const dialogWidths = { sm: 'sm:max-w-[560px]', md: 'sm:max-w-[640px]', lg: 'sm:max-w-[752px]' };
+
+export function Dialog({
+  title,
+  eyebrow,
+  meta,
+  size = 'md',
+  dismissOnBackdrop = false,
+  onClose,
+  children,
+}: {
+  title: ReactNode;
+  eyebrow?: ReactNode;
+  meta?: ReactNode;
+  size?: keyof typeof dialogWidths;
+  dismissOnBackdrop?: boolean;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  const { t } = useI18n();
+  const titleId = useId();
+  const ref = useRef<HTMLDialogElement>(null);
+
+  useLayoutEffect(() => {
+    const dialog = ref.current;
+    if (!dialog) return;
+    dialog.showModal();
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      dialog.close();
+    };
+  }, []);
+
+  return createPortal(
+    <dialog
+      ref={ref}
+      aria-labelledby={titleId}
+      className="ui-dialog"
+      onCancel={(e) => {
+        if (e.target !== e.currentTarget) return;
+        e.preventDefault();
+        onClose();
+      }}
+      onClose={(e) => {
+        if (e.target === e.currentTarget && !e.currentTarget.open) onClose();
+      }}
+      onClick={(e) => {
+        if (dismissOnBackdrop && e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className={cn('ui-dialog-panel animate-slide-up', dialogWidths[size])}>
+        <div className="flex items-start justify-between gap-4 px-4 pb-4 pt-5 sm:px-6 sm:pt-6">
+          <div className="min-w-0">
+            {eyebrow && <p className="type-small mb-1 text-muted">{eyebrow}</p>}
+            <h2 id={titleId} className="type-h2 break-words text-primary">
+              {title}
+            </h2>
+            {meta && <div className="type-small mt-2 text-muted">{meta}</div>}
+          </div>
+          <IconButton icon="x" label={t('common.close')} onClick={onClose} />
+        </div>
+        {children}
+      </div>
+    </dialog>,
+    document.body,
+  );
+}
+
+export function DialogBody({ children, className }: { children: ReactNode; className?: string }) {
+  return (
+    <div className={cn('min-h-0 flex-1 overflow-y-auto px-4 pb-6 pt-2 sm:px-6', className)}>
+      {children}
+    </div>
+  );
+}
+
+export function DialogActions({ children }: { children: ReactNode }) {
+  return (
+    <div className="safe-area-bottom shrink-0 border-t bg-panel">
+      <div className="grid grid-flow-col gap-2 px-4 py-4 [grid-auto-columns:minmax(0,1fr)] sm:flex sm:justify-end sm:px-6">
+        {children}
+      </div>
+    </div>
+  );
+}
+
+export interface MenuItem {
+  label: string;
+  onSelect: () => void;
+  tone?: 'default' | 'danger';
+  disabled?: boolean;
+}
+
+export function MenuButton({ label, items }: { label: string; items: MenuItem[] }) {
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const [position, setPosition] = useState<{ top: number; right: number } | null>(null);
+  const open = position !== null;
+
+  const close = (restoreFocus: boolean) => {
+    setPosition(null);
+    if (restoreFocus) buttonRef.current?.focus();
+  };
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    const menu = menuRef.current;
+    const button = buttonRef.current;
+    if (!menu || !button) return;
+    if (menu.getBoundingClientRect().bottom > window.innerHeight - 8) {
+      menu.style.top = `${button.getBoundingClientRect().top - menu.offsetHeight - 4}px`;
+    }
+    menu.querySelector<HTMLButtonElement>('[role=menuitem]:not(:disabled)')?.focus();
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const dismiss = () => setPosition(null);
+    const onPointerDown = (e: PointerEvent) => {
+      const target = e.target as Node;
+      if (!menuRef.current?.contains(target) && !buttonRef.current?.contains(target)) dismiss();
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('scroll', dismiss, true);
+    window.addEventListener('resize', dismiss);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('scroll', dismiss, true);
+      window.removeEventListener('resize', dismiss);
+    };
+  }, [open]);
+
+  const toggle = () => {
+    const rect = buttonRef.current?.getBoundingClientRect();
+    if (open || !rect) {
+      setPosition(null);
+      return;
+    }
+    setPosition({
+      top: rect.bottom + 4,
+      right: document.documentElement.clientWidth - rect.right,
+    });
+  };
+
+  const onMenuKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      close(true);
+      return;
+    }
+    if (e.key === 'Tab') {
+      close(true);
+      return;
+    }
+
+    const entries = [
+      ...e.currentTarget.querySelectorAll<HTMLButtonElement>('[role=menuitem]:not(:disabled)'),
+    ];
+    const current = entries.indexOf(document.activeElement as HTMLButtonElement);
+    const next = {
+      ArrowDown: (current + 1) % entries.length,
+      ArrowUp: (current - 1 + entries.length) % entries.length,
+      Home: 0,
+      End: entries.length - 1,
+    }[e.key];
+    if (next === undefined) return;
+    e.preventDefault();
+    entries[next]?.focus();
+  };
+
+  return (
+    <>
+      <IconButton
+        ref={buttonRef}
+        icon="ellipsis"
+        variant="ghost"
+        label={label}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={toggle}
+      />
+      {position &&
+        createPortal(
+          <div
+            ref={menuRef}
+            role="menu"
+            aria-label={label}
+            onKeyDown={onMenuKeyDown}
+            style={position}
+            className="fixed z-40 min-w-40 animate-fade-in rounded-control border bg-page p-1 shadow-overlay"
+          >
+            {items.map((item) => (
+              <button
+                key={item.label}
+                type="button"
+                role="menuitem"
+                tabIndex={-1}
+                disabled={item.disabled}
+                onClick={() => {
+                  close(true);
+                  item.onSelect();
+                }}
+                className={cn(
+                  'type-ui flex w-full items-center rounded px-3 py-2 text-left hover:bg-hover disabled:opacity-50',
+                  item.tone === 'danger' ? 'text-danger' : 'text-primary',
+                )}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>,
+          document.body,
+        )}
+    </>
   );
 }

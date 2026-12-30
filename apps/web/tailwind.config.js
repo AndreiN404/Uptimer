@@ -1,29 +1,63 @@
+const v = (name) => `var(--${name})`;
+
 /** @type {import('tailwindcss').Config} */
 export default {
   darkMode: 'class',
   content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'],
   theme: {
     extend: {
-      colors: {
-        // Brand colors
-        brand: {
-          50: '#f0fdf4',
-          100: '#dcfce7',
-          500: '#22c55e',
-          600: '#16a34a',
-        },
-        // Status colors - semantic
-        status: {
-          up: '#10b981',
-          down: '#ef4444',
-          maintenance: '#3b82f6',
-          paused: '#f59e0b',
-          unknown: '#6b7280',
-        },
+      // Token values live in src/styles.css and switch with the .dark class.
+      backgroundColor: {
+        page: v('bg-page'),
+        panel: v('bg-panel'),
+        subtle: v('bg-subtle'),
+        hover: v('bg-hover'),
+        pressed: v('bg-pressed'),
+        brand: v('bg-brand'),
+        'brand-hover': v('bg-brand-hover'),
+        'brand-subtle': v('bg-brand-subtle'),
+        info: v('bg-info'),
+        warning: v('bg-warning'),
+        success: v('bg-success'),
+        danger: v('bg-danger'),
+        'status-up': v('status-up'),
+        'status-degraded': v('status-degraded'),
+        'status-down': v('status-down'),
+        'status-maintenance': v('status-maintenance'),
+        'status-none': v('status-none'),
+      },
+      textColor: {
+        primary: v('text-primary'),
+        secondary: v('text-secondary'),
+        muted: v('text-muted'),
+        accent: v('text-accent'),
+        'on-brand': v('text-on-brand'),
+        brand: v('bg-brand'),
+        info: v('text-info'),
+        warning: v('text-warning'),
+        success: v('text-success'),
+        danger: v('text-danger'),
+      },
+      borderColor: {
+        DEFAULT: v('border-subtle'),
+        subtle: v('border-subtle'),
+        control: v('border-default'),
+        strong: v('border-strong'),
+        brand: v('border-brand'),
+        'brand-subtle': v('border-brand-subtle'),
+        info: v('border-info'),
+        warning: v('border-warning'),
+        success: v('border-success'),
+        danger: v('border-danger'),
+        'danger-strong': v('text-danger'),
+      },
+      divideColor: {
+        DEFAULT: v('border-subtle'),
       },
       fontFamily: {
+        display: ['Plus Jakarta Sans', 'system-ui', 'sans-serif'],
         sans: [
-          'Inter',
+          'Geist',
           'system-ui',
           '-apple-system',
           'BlinkMacSystemFont',
@@ -31,26 +65,22 @@ export default {
           'Roboto',
           'sans-serif',
         ],
-        mono: [
-          'JetBrains Mono',
-          'ui-monospace',
-          'SFMono-Regular',
-          'Menlo',
-          'Monaco',
-          'Consolas',
-          'monospace',
-        ],
+        mono: ['Geist Mono', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'Consolas', 'monospace'],
       },
       boxShadow: {
-        soft: '0 2px 8px -2px rgba(0, 0, 0, 0.05), 0 4px 16px -4px rgba(0, 0, 0, 0.1)',
-        'soft-lg': '0 4px 12px -2px rgba(0, 0, 0, 0.08), 0 8px 24px -4px rgba(0, 0, 0, 0.12)',
-        'glow-green': '0 0 20px -5px rgba(16, 185, 129, 0.4)',
-        'glow-red': '0 0 20px -5px rgba(239, 68, 68, 0.4)',
+        raised: v('shadow-raised'),
+        overlay: v('shadow-overlay'),
+      },
+      maxWidth: {
+        content: '1120px',
+      },
+      borderRadius: {
+        control: '6px',
+        surface: '12px',
       },
       animation: {
-        'pulse-slow': 'pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite',
-        'fade-in': 'fadeIn 0.2s ease-out',
-        'slide-up': 'slideUp 0.3s ease-out',
+        'fade-in': 'fadeIn 0.15s ease-out',
+        'slide-up': 'slideUp 0.2s ease-out',
       },
       keyframes: {
         fadeIn: {
@@ -58,13 +88,9 @@ export default {
           '100%': { opacity: '1' },
         },
         slideUp: {
-          '0%': { opacity: '0', transform: 'translateY(10px)' },
+          '0%': { opacity: '0', transform: 'translateY(8px)' },
           '100%': { opacity: '1', transform: 'translateY(0)' },
         },
-      },
-      borderRadius: {
-        xl: '1rem',
-        '2xl': '1.25rem',
       },
     },
   },

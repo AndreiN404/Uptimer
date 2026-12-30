@@ -1,13 +1,14 @@
-import { useEffect, useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
+import { useEffect, useState, type FormEvent } from 'react';
+import { Link, useLocation, useNavigate, type Location } from 'react-router-dom';
 
+import { ADMIN_PATH } from '../app/adminPaths';
+import { useAuth } from '../app/AuthContext';
 import { useI18n } from '../app/I18nContext';
 import { useApplyServerLocaleSetting } from '../app/useApplyServerLocaleSetting';
 import { fetchStatus } from '../api/client';
-import { useAuth } from '../app/AuthContext';
-import { ADMIN_PATH } from '../app/adminPaths';
-import { Button, Card, INPUT_CLASS } from '../components/ui';
+import { BrandMark } from '../components/icons';
+import { Button, buttonClass, Field, INPUT_CLASS } from '../components/ui';
 
 export function AdminLogin() {
   const { t } = useI18n();
@@ -18,7 +19,7 @@ export function AdminLogin() {
   const { login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const from = (location.state as { from?: { pathname: string } })?.from?.pathname || ADMIN_PATH;
+  const from = (location.state as { from?: Location } | null)?.from;
 
   const statusQuery = useQuery({
     queryKey: ['status'],
@@ -31,7 +32,7 @@ export function AdminLogin() {
     document.title = t('admin_login.document_title');
   }, [t]);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (isSubmitting) return;
 
@@ -46,7 +47,7 @@ export function AdminLogin() {
 
     try {
       await login(trimmed);
-      navigate(from, { replace: true });
+      navigate(from ? `${from.pathname}${from.search}` : ADMIN_PATH, { replace: true });
     } catch {
       setError(t('admin_login.error_invalid_token'));
     } finally {
@@ -55,62 +56,43 @@ export function AdminLogin() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-900 flex items-center justify-center p-4 sm:p-6">
-      <Card className="w-full max-w-md p-7 sm:p-8">
-        <div className="mb-7 text-center">
-          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900">
-            <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"
-              />
-            </svg>
-          </div>
-          <h1 className="text-xl font-semibold text-slate-900 dark:text-slate-100">
-            {t('admin_login.title')}
-          </h1>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            {t('admin_login.subtitle')}
-          </p>
-        </div>
+    <main className="flex min-h-screen flex-col items-center justify-center bg-page px-4 py-12">
+      <div className="type-ui mb-8 flex items-center gap-2">
+        <BrandMark />
+        <span className="font-medium text-primary">
+          {statusQuery.data?.site_title || 'Uptimer'}
+        </span>
+      </div>
 
-        <form onSubmit={handleSubmit} className="space-y-5">
-          <div>
-            <label
-              htmlFor="token"
-              className="ui-label text-sm font-medium text-slate-700 dark:text-slate-300"
-            >
-              {t('admin_login.token')}
-            </label>
+      <form
+        onSubmit={(e) => void handleSubmit(e)}
+        noValidate
+        className="w-full max-w-[416px] rounded-surface border bg-panel p-6 sm:p-8"
+      >
+        <h1 className="type-h2 text-primary">{t('admin_login.title')}</h1>
+        <p className="type-ui mb-6 mt-2 text-muted">{t('admin_login.subtitle')}</p>
+        <Field label={t('admin_login.token')} error={error}>
+          {(control) => (
             <input
+              {...control}
               type="password"
-              id="token"
               value={token}
               onChange={(e) => setToken(e.target.value)}
               className={INPUT_CLASS}
               placeholder={t('admin_login.placeholder')}
+              autoComplete="current-password"
               autoFocus
             />
-          </div>
+          )}
+        </Field>
+        <Button type="submit" className="mt-6 w-full" disabled={isSubmitting}>
+          {isSubmitting ? t('admin_login.submitting') : t('admin_login.submit')}
+        </Button>
+      </form>
 
-          {error && <p className="ui-error text-sm">{error}</p>}
-
-          <Button type="submit" className="w-full" disabled={isSubmitting}>
-            {isSubmitting ? t('admin_login.submitting') : t('admin_login.submit')}
-          </Button>
-        </form>
-
-        <div className="mt-6 text-center">
-          <Link
-            to="/"
-            className="text-sm text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 transition-colors"
-          >
-            {t('admin_login.back_to_status')}
-          </Link>
-        </div>
-      </Card>
-    </div>
+      <Link to="/" className={buttonClass('ghost', 'mt-6')}>
+        {t('admin_login.back_to_status')}
+      </Link>
+    </main>
   );
 }

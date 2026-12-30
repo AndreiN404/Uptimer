@@ -5,11 +5,15 @@ import type {
   WebhookChannelConfig,
 } from '../api/types';
 import { useI18n } from '../app/I18nContext';
+import { FormActions } from './formFields';
 import {
-  Button,
-  FIELD_HELP_CLASS,
-  FIELD_LABEL_CLASS,
+  CHECKBOX_CLASS,
+  CheckboxField,
+  cn,
+  DialogBody,
+  Field,
   INPUT_CLASS,
+  Notice,
   SELECT_CLASS,
   TEXTAREA_CLASS,
 } from './ui';
@@ -18,14 +22,9 @@ interface NotificationChannelFormProps {
   channel?: NotificationChannel | undefined;
   onSubmit: (data: CreateNotificationChannelInput) => void;
   onCancel: () => void;
-  isLoading?: boolean;
+  isLoading: boolean;
   error?: string | undefined;
 }
-
-const inputClass = INPUT_CLASS;
-const selectClass = SELECT_CLASS;
-const textareaClass = TEXTAREA_CLASS;
-const labelClass = FIELD_LABEL_CLASS;
 
 type NotificationEventType = NonNullable<WebhookChannelConfig['enabled_events']>[number];
 
@@ -203,179 +202,188 @@ export function NotificationChannelForm({
   ];
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-5">
-      {error && (
-        <div className="p-3 rounded-lg bg-red-50 dark:bg-red-900/20 text-sm text-red-700 dark:text-red-300">
-          {error}
-        </div>
-      )}
-      <div>
-        <label className={labelClass}>{t('notification_form.name')}</label>
-        <input
-          type="text"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          className={inputClass}
-          required
-        />
-      </div>
-
-      <div>
-        <label className={labelClass}>{t('notification_form.webhook_url')}</label>
-        <input
-          type="url"
-          value={url}
-          onChange={(e) => setUrl(e.target.value)}
-          placeholder={t('notification_form.webhook_url_placeholder')}
-          className={inputClass}
-          required
-        />
-      </div>
-
-      <div>
-        <label className={labelClass}>{t('notification_form.method')}</label>
-        <select
-          value={method}
-          onChange={(e) => setMethod(toMethod(e.target.value))}
-          className={selectClass}
-        >
-          <option value="POST">POST</option>
-          <option value="PUT">PUT</option>
-          <option value="PATCH">PATCH</option>
-          <option value="DELETE">DELETE</option>
-          <option value="GET">GET</option>
-          <option value="HEAD">HEAD</option>
-        </select>
-      </div>
-
-      <div>
-        <label className={labelClass}>{t('notification_form.payload_type')}</label>
-        <select
-          value={payloadType}
-          onChange={(e) => setPayloadType(toPayloadType(e.target.value))}
-          className={selectClass}
-        >
-          <option value="json">{t('notification_form.payload_type_json')}</option>
-          <option value="param">{t('notification_form.payload_type_query')}</option>
-          <option value="x-www-form-urlencoded">
-            {t('notification_form.payload_type_urlencoded')}
-          </option>
-        </select>
-        <div className={FIELD_HELP_CLASS}>{t('notification_form.payload_type_help')}</div>
-      </div>
-
-      <div>
-        <label className={labelClass}>{t('notification_form.timeout_ms')}</label>
-        <input
-          type="number"
-          min={1}
-          max={60000}
-          value={timeoutMs}
-          onChange={(e) => setTimeoutMs(Number(e.target.value))}
-          className={inputClass}
-        />
-      </div>
-
-      <div>
-        <label className={labelClass}>{t('notification_form.headers_json')}</label>
-        <textarea
-          value={headersJson}
-          onChange={(e) => setHeadersJson(e.target.value)}
-          className={textareaClass}
-          rows={4}
-          placeholder={t('notification_form.headers_placeholder')}
-        />
-        {!headersParse.ok && (
-          <div className="mt-1 text-xs text-red-600 dark:text-red-400">{headersParse.error}</div>
-        )}
-        <div className={FIELD_HELP_CLASS}>{t('notification_form.headers_help')}</div>
-      </div>
-
-      <div>
-        <label className={labelClass}>{t('notification_form.message_template_optional')}</label>
-        <textarea
-          value={messageTemplate}
-          onChange={(e) => setMessageTemplate(e.target.value)}
-          className={textareaClass}
-          rows={3}
-          placeholder={t('notification_form.message_template_placeholder')}
-        />
-        <div className={FIELD_HELP_CLASS}>{t('notification_form.message_template_help')}</div>
-      </div>
-
-      <div>
-        <label className={labelClass}>{t('notification_form.payload_template_optional')}</label>
-        <textarea
-          value={payloadTemplateJson}
-          onChange={(e) => setPayloadTemplateJson(e.target.value)}
-          className={textareaClass}
-          rows={8}
-          placeholder={
-            payloadType === 'json'
-              ? t('notification_form.payload_template_placeholder_json')
-              : t('notification_form.payload_template_placeholder_flat')
-          }
-        />
-        {!payloadTemplateParse.ok && (
-          <div className="mt-1 text-xs text-red-600 dark:text-red-400">
-            {payloadTemplateParse.error}
-          </div>
-        )}
-        <div className={FIELD_HELP_CLASS}>{t('notification_form.payload_template_help')}</div>
-      </div>
-
-      <div>
-        <label className={labelClass}>{t('notification_form.enabled_events_optional')}</label>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-          {allEvents.map((ev) => (
-            <label
-              key={ev}
-              className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300"
-            >
-              <input
-                type="checkbox"
-                checked={enabledEvents.includes(ev)}
-                onChange={() => toggleEnabledEvent(ev)}
-              />
-              <span>{ev}</span>
-            </label>
-          ))}
-        </div>
-        <div className={FIELD_HELP_CLASS}>{t('notification_form.enabled_events_help')}</div>
-      </div>
-
-      <div className="border-t border-slate-200 dark:border-slate-700 pt-4">
-        <label className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
-          <input
-            type="checkbox"
-            checked={signingEnabled}
-            onChange={(e) => setSigningEnabled(e.target.checked)}
-          />
-          <span>{t('notification_form.signing_enable')}</span>
-        </label>
-        {signingEnabled && (
-          <div className="mt-3">
-            <label className={labelClass}>{t('notification_form.signing_secret_ref')}</label>
+    <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+      <DialogBody className="space-y-5">
+        {error && <Notice tone="danger" title={error} />}
+        <Field label={t('notification_form.name')}>
+          {(control) => (
             <input
+              {...control}
               type="text"
-              value={signingSecretRef}
-              onChange={(e) => setSigningSecretRef(e.target.value)}
-              className={inputClass}
-              placeholder={t('notification_form.signing_secret_ref_placeholder')}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              className={INPUT_CLASS}
+              autoFocus={!channel}
               required
             />
+          )}
+        </Field>
+        <Field label={t('notification_form.webhook_url')}>
+          {(control) => (
+            <input
+              {...control}
+              type="url"
+              value={url}
+              onChange={(e) => setUrl(e.target.value)}
+              placeholder={t('notification_form.webhook_url_placeholder')}
+              className={INPUT_CLASS}
+              required
+            />
+          )}
+        </Field>
+        <div className="grid gap-5 sm:grid-cols-2 sm:gap-4">
+          <Field label={t('notification_form.method')}>
+            {(control) => (
+              <select
+                {...control}
+                value={method}
+                onChange={(e) => setMethod(toMethod(e.target.value))}
+                className={SELECT_CLASS}
+              >
+                {['POST', 'PUT', 'PATCH', 'DELETE', 'GET', 'HEAD'].map((it) => (
+                  <option key={it} value={it}>
+                    {it}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Field>
+          <Field label={t('notification_form.timeout_ms')}>
+            {(control) => (
+              <input
+                {...control}
+                type="number"
+                min={1}
+                max={60000}
+                value={timeoutMs}
+                onChange={(e) => setTimeoutMs(Number(e.target.value))}
+                className={INPUT_CLASS}
+              />
+            )}
+          </Field>
+        </div>
+        <Field
+          label={t('notification_form.payload_type')}
+          help={t('notification_form.payload_type_help')}
+        >
+          {(control) => (
+            <select
+              {...control}
+              value={payloadType}
+              onChange={(e) => setPayloadType(toPayloadType(e.target.value))}
+              className={SELECT_CLASS}
+            >
+              <option value="json">{t('notification_form.payload_type_json')}</option>
+              <option value="param">{t('notification_form.payload_type_query')}</option>
+              <option value="x-www-form-urlencoded">
+                {t('notification_form.payload_type_urlencoded')}
+              </option>
+            </select>
+          )}
+        </Field>
+        <Field
+          label={t('notification_form.headers_json')}
+          error={!headersParse.ok && headersParse.error}
+          help={t('notification_form.headers_help')}
+        >
+          {(control) => (
+            <textarea
+              {...control}
+              value={headersJson}
+              onChange={(e) => setHeadersJson(e.target.value)}
+              className={cn(TEXTAREA_CLASS, 'font-mono')}
+              rows={4}
+              placeholder={t('notification_form.headers_placeholder')}
+            />
+          )}
+        </Field>
+        <Field
+          label={t('notification_form.message_template_optional')}
+          help={t('notification_form.message_template_help')}
+        >
+          {(control) => (
+            <textarea
+              {...control}
+              value={messageTemplate}
+              onChange={(e) => setMessageTemplate(e.target.value)}
+              className={cn(TEXTAREA_CLASS, 'font-mono')}
+              rows={3}
+              placeholder={t('notification_form.message_template_placeholder')}
+            />
+          )}
+        </Field>
+        <Field
+          label={t('notification_form.payload_template_optional')}
+          error={!payloadTemplateParse.ok && payloadTemplateParse.error}
+          help={t('notification_form.payload_template_help')}
+        >
+          {(control) => (
+            <textarea
+              {...control}
+              value={payloadTemplateJson}
+              onChange={(e) => setPayloadTemplateJson(e.target.value)}
+              className={cn(TEXTAREA_CLASS, 'font-mono')}
+              rows={6}
+              placeholder={
+                payloadType === 'json'
+                  ? t('notification_form.payload_template_placeholder_json')
+                  : t('notification_form.payload_template_placeholder_flat')
+              }
+            />
+          )}
+        </Field>
+        <fieldset>
+          <legend className="type-ui-strong mb-2 text-primary">
+            {t('notification_form.enabled_events_optional')}
+          </legend>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {allEvents.map((ev) => (
+              <label
+                key={ev}
+                className="type-ui flex cursor-pointer items-center gap-3 text-secondary"
+              >
+                <input
+                  type="checkbox"
+                  className={CHECKBOX_CLASS}
+                  checked={enabledEvents.includes(ev)}
+                  onChange={() => toggleEnabledEvent(ev)}
+                />
+                <span>{ev}</span>
+              </label>
+            ))}
           </div>
-        )}
-      </div>
-
-      <div className="flex gap-3 pt-2">
-        <Button type="button" variant="secondary" onClick={onCancel} className="flex-1">
-          {t('common.cancel')}
-        </Button>
-        <Button type="submit" disabled={isLoading || !canSubmit} className="flex-1">
-          {isLoading ? t('common.saving') : channel ? t('common.update') : t('common.create')}
-        </Button>
-      </div>
+          <p className="type-small mt-2 text-muted">{t('notification_form.enabled_events_help')}</p>
+        </fieldset>
+        <div className="space-y-5 border-t pt-5">
+          <CheckboxField
+            label={t('notification_form.signing_enable')}
+            checked={signingEnabled}
+            onChange={setSigningEnabled}
+          />
+          {signingEnabled && (
+            <Field label={t('notification_form.signing_secret_ref')}>
+              {(control) => (
+                <input
+                  {...control}
+                  type="text"
+                  value={signingSecretRef}
+                  onChange={(e) => setSigningSecretRef(e.target.value)}
+                  className={INPUT_CLASS}
+                  placeholder={t('notification_form.signing_secret_ref_placeholder')}
+                  required
+                />
+              )}
+            </Field>
+          )}
+        </div>
+      </DialogBody>
+      <FormActions
+        submitLabel={
+          isLoading ? t('common.saving') : channel ? t('common.save') : t('common.create')
+        }
+        disabled={isLoading || !canSubmit}
+        onCancel={onCancel}
+      />
     </form>
   );
 }

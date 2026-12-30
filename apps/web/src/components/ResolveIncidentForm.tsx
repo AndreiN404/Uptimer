@@ -1,65 +1,47 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
+
 import type { ResolveIncidentInput } from '../api/types';
 import { useI18n } from '../app/I18nContext';
-import { Markdown } from './Markdown';
-import { Button, FIELD_LABEL_CLASS, TEXTAREA_CLASS } from './ui';
-
-const textareaClass = TEXTAREA_CLASS;
-const labelClass = FIELD_LABEL_CLASS;
+import { FormActions, MarkdownField } from './formFields';
+import { DialogBody, Notice } from './ui';
 
 export function ResolveIncidentForm({
   onSubmit,
   onCancel,
   isLoading,
+  error,
 }: {
   onSubmit: (input: ResolveIncidentInput) => void;
   onCancel: () => void;
-  isLoading?: boolean;
+  isLoading: boolean;
+  error?: string | undefined;
 }) {
   const { t } = useI18n();
   const [message, setMessage] = useState('');
-  const normalized = useMemo(() => message.trim(), [message]);
 
   return (
     <form
-      className="space-y-5"
+      className="flex min-h-0 flex-1 flex-col"
       onSubmit={(e) => {
         e.preventDefault();
+        const normalized = message.trim();
         onSubmit(normalized ? { message: normalized } : {});
       }}
     >
-      <div>
-        <label className={labelClass}>{t('resolve_incident.message')}</label>
-        <textarea
+      <DialogBody className="space-y-5">
+        {error && <Notice tone="danger" title={error} />}
+        <MarkdownField
+          label={t('resolve_incident.message')}
           value={message}
-          onChange={(e) => setMessage(e.target.value)}
-          rows={4}
-          className={`${textareaClass} font-mono`}
           placeholder={t('resolve_incident.message_placeholder')}
+          onChange={setMessage}
         />
-      </div>
-
-      {normalized && (
-        <div>
-          <div className={labelClass}>{t('common.preview')}</div>
-          <div className="border border-slate-200 dark:border-slate-600 rounded-lg p-4 bg-slate-50 dark:bg-slate-700/50">
-            <Markdown text={normalized} />
-          </div>
-        </div>
-      )}
-
-      <div className="flex gap-3 pt-2">
-        <Button type="button" variant="secondary" onClick={onCancel} className="flex-1">
-          {t('common.cancel')}
-        </Button>
-        <Button
-          type="submit"
-          disabled={isLoading}
-          className="flex-1 !bg-emerald-600 hover:!bg-emerald-700"
-        >
-          {isLoading ? t('resolve_incident.resolving') : t('resolve_incident.resolve')}
-        </Button>
-      </div>
+      </DialogBody>
+      <FormActions
+        submitLabel={isLoading ? t('resolve_incident.resolving') : t('resolve_incident.resolve')}
+        disabled={isLoading}
+        onCancel={onCancel}
+      />
     </form>
   );
 }

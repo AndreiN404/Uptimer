@@ -88,13 +88,7 @@ function decodeCompactLatencyResponse(raw: CompactLatencyResponse): LatencyRespo
       return {
         checked_at,
         status:
-          code === 'u'
-            ? 'up'
-            : code === 'd'
-              ? 'down'
-              : code === 'm'
-                ? 'maintenance'
-                : 'unknown',
+          code === 'u' ? 'up' : code === 'd' ? 'down' : code === 'm' ? 'maintenance' : 'unknown',
         latency_ms: raw.points.latency_ms[index] ?? null,
       };
     }),
@@ -525,18 +519,6 @@ export async function fetchPublicIncidents(
   if (cursor) qs.set('cursor', String(cursor));
   const res = await fetch(`${API_BASE}/public/incidents?${qs.toString()}`, auth.fetchInit);
   return handleResponse<PublicIncidentsResponse>(res);
-}
-
-export async function fetchPublicIncidentDetail(
-  id: number,
-  opts: { resolvedOnly?: boolean } = {},
-): Promise<Incident> {
-  const data = await fetchPublicIncidents(20, undefined, opts);
-  const incident = data.incidents.find((entry) => entry.id === id);
-  if (!incident) {
-    throw new ApiError('NOT_FOUND', 'Incident not found in public feed.', 404);
-  }
-  return incident;
 }
 
 // Public API - Maintenance windows
